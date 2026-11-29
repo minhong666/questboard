@@ -43,7 +43,7 @@ export function getAttackDamage(
     : getPhysicalAttackDamage(abilities);
 }
 
-/** Converts the half-point defense ratio to whole-point damage reduction. */
+/** Applies the shared damage-reduction-per-defense-point combat rule. */
 export function getDefenseReduction(defense: number) {
   return Math.floor(
     safeAttribute(defense) * GAME_RULES.combat.damageReductionPerDefensePoint

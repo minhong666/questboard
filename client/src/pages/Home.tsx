@@ -3996,8 +3996,8 @@ export default function Home() {
       tone: "orange",
       icon: Sword,
       description: isMage
-        ? "法師攻擊以智力計算；每點力量 +0.5 物理傷害"
-        : `造成 ${getAttackDamage(effectiveAbilities, state.jobClass)} 物理傷害 · 每點力量 +0.5`,
+        ? "法師攻擊以智力計算；每點力量 +1 物理傷害"
+        : `造成 ${getAttackDamage(effectiveAbilities, state.jobClass)} 物理傷害 · 每點力量 +1`,
     },
     {
       key: "defense" as const,
@@ -4005,7 +4005,7 @@ export default function Home() {
       value: effectiveAbilities.defense,
       tone: "blue",
       icon: ShieldCheck,
-      description: `減免 ${getDefenseReduction(effectiveAbilities.defense)} 傷害 · 每點防禦 −0.5`,
+      description: `減免 ${getDefenseReduction(effectiveAbilities.defense)} 傷害 · 每點防禦 −1`,
     },
     {
       key: "intelligence" as const,
@@ -4014,7 +4014,7 @@ export default function Home() {
       tone: "violet",
       icon: Brain,
       description: isMage
-        ? "每點智力 +0.5 魔法傷害 · 每級自動 +1"
+        ? "每點智力 +1 魔法傷害 · 每級自動 +1"
         : "每級自動 +1 · 僅法師以智力計算魔法傷害",
     },
   ];
@@ -12522,13 +12522,13 @@ export default function Home() {
                           <span>
                             {key === "health"
                               ? "目前生命（加點效果維持原值）"
-                              : "目前能力（升級效果50%）"}
+                              : "目前能力"}
                           </span>
                           <button
                             className="ability-upgrade"
                             disabled={state.abilityPoints <= 0}
                             onClick={() => allocateAbilityPoint(key, label)}
-                            aria-label={`將 1 點能力點分配給${label}${key === "health" ? "，增加10 HP" : "，效果為原本的 50%"}`}
+                            aria-label={`將 1 點能力點分配給${label}${key === "health" ? "，增加10 HP" : "，增加1點屬性"}`}
                           >
                             ＋{getAbilityPointAttributeGain(key)}
                           </button>
