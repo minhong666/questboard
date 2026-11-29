@@ -18,6 +18,8 @@ export type WeaponTimedBuff = {
   attackDamageBonusPercent?: number;
   critRateBonusPercent?: number;
   dodgeRateBonusPercent?: number;
+  stacks?: number;
+  maxStacks?: number;
 };
 
 export type WeaponTimedBuffBonuses = {
@@ -60,11 +62,14 @@ export function getWeaponTimedBuffBonuses(
       if (buff.turnsRemaining <= 0) return total;
       return {
         attackDamageBonusPercent:
-          total.attackDamageBonusPercent + (buff.attackDamageBonusPercent ?? 0),
+          total.attackDamageBonusPercent +
+          (buff.attackDamageBonusPercent ?? 0) * (buff.stacks ?? 1),
         critRateBonusPercent:
-          total.critRateBonusPercent + (buff.critRateBonusPercent ?? 0),
+          total.critRateBonusPercent +
+          (buff.critRateBonusPercent ?? 0) * (buff.stacks ?? 1),
         dodgeRateBonusPercent:
-          total.dodgeRateBonusPercent + (buff.dodgeRateBonusPercent ?? 0),
+          total.dodgeRateBonusPercent +
+          (buff.dodgeRateBonusPercent ?? 0) * (buff.stacks ?? 1),
       };
     },
     {
@@ -87,7 +92,16 @@ export function advanceWeaponTimedBuffs(
   }
   for (const buff of triggered) {
     if (buff.turnsRemaining <= 0) continue;
-    next.set(buff.id, { ...buff });
+    const existing = next.get(buff.id);
+    const maxStacks = Math.max(1, Math.floor(buff.maxStacks ?? 1));
+    next.set(buff.id, {
+      ...buff,
+      turnsRemaining: buff.turnsRemaining,
+      stacks:
+        maxStacks > 1
+          ? Math.min(maxStacks, (existing?.stacks ?? 0) + (buff.stacks ?? 1))
+          : buff.stacks,
+    });
   }
   return [...next.values()];
 }

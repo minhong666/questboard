@@ -649,9 +649,25 @@ describe("legendary chest armor abilities", () => {
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說胸甲", "傳說")?.effects
     ).toMatchObject({
-      astralSageChestShieldConversionPercent: 15,
-      astralSageChestDamageReductionPercent: 20,
-      enemyDamageReductionAbove70HealthPercent: 20,
+      astralSageChestShieldConversionPercent: 5,
+      astralSageChestDamageReductionPercent: 15,
+      enemyDamageReductionAbove70HealthPercent: 15,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說盔", "傳說")?.effects).toMatchObject({
+      astralSageSkillProcChancePercent: 30,
+      astralSageCooldownReductionTurns: 1,
+      astralSageNextAttackDamageBonusPercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說護腿", "傳說")?.effects).toMatchObject({
+      astralSageLeggingsProcChancePercent: 40,
+      astralSageLeggingsMaxStacks: 3,
+      astralSageLeggingsAttackBonusPercent: 10,
+      astralSageLeggingsDotDamagePercentIntelligence: 30,
+      astralSageLeggingsDotDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說徽記", "傳說")?.effects).toMatchObject({
+      deepSeaStarCoreHealthThresholdPercent: 40,
+      deepSeaStarCoreShieldMaxHealthPercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("神聖守護者之壁", "傳說")?.effects
@@ -898,19 +914,20 @@ describe("legendary weapon abilities", () => {
     ).toMatchObject({
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
+      astralSageSwordBurstDamagePercentStrength: 50,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說短刀武器", "傳說")?.effects
     ).toMatchObject({
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說弓武器", "傳說")?.effects
     ).toMatchObject({
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說法杖武器", "傳說")?.effects
@@ -973,6 +990,26 @@ describe("legendary weapon abilities", () => {
     expect(advanceWeaponTimedBuffs(active)).toMatchObject([
       { id: "swiftfang-dagger", turnsRemaining: 1 },
     ]);
+    let astralStacks = advanceWeaponTimedBuffs([], [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    expect(astralStacks).toMatchObject([
+      { id: "astral-sage-leggings", stacks: 3, turnsRemaining: 3 },
+    ]);
+    expect(getWeaponTimedBuffBonuses(astralStacks).attackDamageBonusPercent).toBe(30);
     expect(advanceWeaponTimedBuffs(advanceWeaponTimedBuffs(active))).toEqual(
       []
     );

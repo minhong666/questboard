@@ -290,6 +290,8 @@ export type EquipmentSpecialAbilityEffects = {
   astralSageChestShieldConversionPercent?: number;
   astralSageChestHighHealthThresholdPercent?: number;
   astralSageChestDamageReductionPercent?: number;
+  astralSageLeggingsProcChancePercent?: number;
+  astralSageLeggingsMaxStacks?: number;
   astralSageLeggingsAttackBonusPercent?: number;
   astralSageLeggingsDotDamagePercentIntelligence?: number;
   astralSageLeggingsDotDurationTurns?: number;
@@ -299,7 +301,7 @@ export type EquipmentSpecialAbilityEffects = {
   astralSageSwordBurstChancePercent?: number;
   astralSageSwordBurstDamagePercentStrength?: number;
   astralSageDaggerPoisonMaxHealthPercent?: number;
-  astralSageDaggerMagicResistanceReductionPercent?: number;
+  astralSageDaggerDefenseReductionPercent?: number;
   astralSageDaggerPoisonDurationTurns?: number;
   astralSageBowBonusDamagePercentIntelligence?: number;
   astralSageBowMagicResistancePiercePercent?: number;
@@ -738,33 +740,35 @@ const legendaryAbilities: Partial<
     id: "astral-sage-vision",
     name: "星辰啟示",
     description:
-      "施放技能後有 30% 機率使該技能冷卻立即減少 2 回合，並使下一擊傷害提高 15%。",
+      "施放技能後有 30% 機率使該技能冷卻立即減少 1 回合，並使下一擊傷害提高 10%。",
     effects: {
       astralSageSkillProcChancePercent: 30,
-      astralSageCooldownReductionTurns: 2,
-      astralSageNextAttackDamageBonusPercent: 15,
+      astralSageCooldownReductionTurns: 1,
+      astralSageNextAttackDamageBonusPercent: 10,
     },
   },
   "astral-sage-chest": {
     id: "astral-sage-chest",
     name: "真理視界",
     description:
-      "受到攻擊時將所受傷害的 15% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 20%。",
+      "受到攻擊時將所受傷害的 5% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 15%。",
     effects: {
-      astralSageChestShieldConversionPercent: 15,
+      astralSageChestShieldConversionPercent: 5,
       astralSageChestHighHealthThresholdPercent: 70,
-      astralSageChestDamageReductionPercent: 20,
-      enemyDamageReductionAbove70HealthPercent: 20,
+      astralSageChestDamageReductionPercent: 15,
+      enemyDamageReductionAbove70HealthPercent: 15,
     },
   },
   "astral-sage-leggings": {
     id: "astral-sage-leggings",
     name: "星軌步履",
     description:
-      "施放攻擊後留下星光殘留：攻擊提高 12%，目標每回合受到相當於智力 60% 的奧術傷害，持續 3 回合。",
+      "施放攻擊後有 40% 機率留下星光殘留：攻擊提高 10%，最多 3 層；目標每回合受到相當於智力 30% 的奧術傷害，持續 3 回合。",
     effects: {
-      astralSageLeggingsAttackBonusPercent: 12,
-      astralSageLeggingsDotDamagePercentIntelligence: 60,
+      astralSageLeggingsProcChancePercent: 40,
+      astralSageLeggingsMaxStacks: 3,
+      astralSageLeggingsAttackBonusPercent: 10,
+      astralSageLeggingsDotDamagePercentIntelligence: 30,
       astralSageLeggingsDotDurationTurns: 3,
     },
   },
@@ -782,21 +786,21 @@ const legendaryAbilities: Partial<
     id: "astral-sage-sword",
     name: "星輝魔刃",
     description:
-      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成物理與奧術雙重爆發。",
+      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成相當於物理攻擊 50% 的奧術傷害。",
     effects: {
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
-      astralSageSwordBurstDamagePercentStrength: 30,
+      astralSageSwordBurstDamagePercentStrength: 50,
     },
   },
   "astral-sage-dagger": {
     id: "astral-sage-dagger",
     name: "毒棘星閃",
     description:
-      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低魔法抗性 15%。",
+      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低防禦 10%。",
     effects: {
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     },
   },
@@ -804,10 +808,10 @@ const legendaryAbilities: Partial<
     id: "astral-sage-bow",
     name: "月弦星箭",
     description:
-      "普通攻擊額外造成相當於智力 120% 的魔法傷害，無視目標 20% 魔法防禦。",
+      "普通攻擊額外造成相當於智力 60% 的魔法傷害，無視目標 10% 魔法防禦。",
     effects: {
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     },
   },
   "astral-sage-staff": {

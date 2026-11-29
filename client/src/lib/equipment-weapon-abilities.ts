@@ -90,21 +90,21 @@ export const legendaryWeaponAbilities: Partial<
     id: "astral-sage-sword",
     name: "星輝魔刃",
     description:
-      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成物理與奧術雙重爆發。",
+      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成相當於物理攻擊 50% 的奧術傷害。",
     effects: {
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
-      astralSageSwordBurstDamagePercentStrength: 30,
+      astralSageSwordBurstDamagePercentStrength: 50,
     },
   },
   "astral-sage-dagger": {
     id: "astral-sage-dagger",
     name: "毒棘星閃",
     description:
-      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低魔法抗性 15%。",
+      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低防禦 10%。",
     effects: {
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     },
   },
@@ -112,10 +112,10 @@ export const legendaryWeaponAbilities: Partial<
     id: "astral-sage-bow",
     name: "月弦星箭",
     description:
-      "普通攻擊額外造成相當於智力 120% 的魔法傷害，無視目標 20% 魔法防禦。",
+      "普通攻擊額外造成相當於智力 60% 的魔法傷害，無視目標 10% 魔法防禦。",
     effects: {
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     },
   },
   "astral-sage-staff": {

@@ -5980,7 +5980,7 @@ export default function Home() {
           : 0) +
         passiveCooldownReduction +
         (astralSageVisionTriggered
-          ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 2)
+          ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1)
           : 0);
       nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered
         ? 0
@@ -6776,9 +6776,9 @@ export default function Home() {
       ? Math.max(
           1,
           Math.round(
-            battleAbilities.strength *
+            baseRawDamageDealt *
               ((weaponAbility?.effects
-                .astralSageSwordBurstDamagePercentStrength ?? 30) /
+                .astralSageSwordBurstDamagePercentStrength ?? 50) /
                 100) *
               (1 -
                 Math.max(
@@ -6799,7 +6799,7 @@ export default function Home() {
             Math.round(
               battleAbilities.intelligence *
                 ((weaponAbility.effects
-                  .astralSageBowBonusDamagePercentIntelligence ?? 120) /
+                  .astralSageBowBonusDamagePercentIntelligence ?? 60) /
                   100) *
                 (1 -
                   Math.max(
@@ -6807,7 +6807,7 @@ export default function Home() {
                     targetMagicResistance -
                       (battleCombatStats.magicPenetrationPercent ?? 0) -
                       (weaponAbility.effects
-                        .astralSageBowMagicResistancePiercePercent ?? 20)
+                        .astralSageBowMagicResistancePiercePercent ?? 10)
                   ) /
                     100)
             )
@@ -7105,17 +7105,20 @@ export default function Home() {
           weaponAbility?.effects.sunwheelCritRateBonusPercent ?? 10,
       });
     }
-    if (
+    const astralSageLeggingsTriggered = Boolean(
       leggingsAbility?.id === "astral-sage-leggings" &&
-      isDamageAction &&
-      weaponHitLanded
-    ) {
+        isDamageAction &&
+        weaponHitLanded &&
+        rollPercentChance(
+          leggingsAbility.effects.astralSageLeggingsProcChancePercent ?? 40
+        )
+    );
+    if (astralSageLeggingsTriggered) {
       triggeredWeaponTimedBuffs.push({
         id: "astral-sage-leggings",
-        turnsRemaining:
-          leggingsAbility.effects.astralSageLeggingsDotDurationTurns ?? 3,
-        attackDamageBonusPercent:
-          leggingsAbility.effects.astralSageLeggingsAttackBonusPercent ?? 12,
+        turnsRemaining: leggingsAbility?.effects.astralSageLeggingsDotDurationTurns ?? 3,
+        attackDamageBonusPercent: leggingsAbility?.effects.astralSageLeggingsAttackBonusPercent ?? 10,
+        maxStacks: leggingsAbility?.effects.astralSageLeggingsMaxStacks ?? 3,
       });
     }
     const weaponStatusEffects: SkillStatusEffect[] = [];
@@ -7139,28 +7142,25 @@ export default function Home() {
                 100)
           )
         ),
-        magicResistanceReductionPercent:
-          weaponAbility.effects
-            .astralSageDaggerMagicResistanceReductionPercent ?? 15,
+        armorReductionPercent:
+          weaponAbility.effects.astralSageDaggerDefenseReductionPercent ?? 10,
       });
     }
     if (
-      leggingsAbility?.id === "astral-sage-leggings" &&
-      isDamageAction &&
-      weaponHitLanded
+      astralSageLeggingsTriggered
     ) {
       weaponStatusEffects.push({
         kind: "星光殘留",
         element: "奧術",
         chance: 1,
         durationTurns:
-          leggingsAbility.effects.astralSageLeggingsDotDurationTurns ?? 3,
+          leggingsAbility?.effects.astralSageLeggingsDotDurationTurns ?? 3,
         damagePerTurn: Math.max(
           1,
           Math.round(
             battleAbilities.intelligence *
-              ((leggingsAbility.effects
-                .astralSageLeggingsDotDamagePercentIntelligence ?? 60) /
+              ((leggingsAbility?.effects
+                .astralSageLeggingsDotDamagePercentIntelligence ?? 30) /
                 100)
           )
         ),
@@ -8069,7 +8069,7 @@ export default function Home() {
         ? `【${chestAbility?.name}】真理開悟：技能同回合施放兩次`
         : "",
       astralSageVisionTriggered
-        ? `【${helmetAbility?.name}】星辰啟示：技能冷卻 -${helmetAbility?.effects.astralSageCooldownReductionTurns ?? 2} 回合，下一擊傷害 +${helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 15}%`
+        ? `【${helmetAbility?.name}】星辰啟示：技能冷卻 -${helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1} 回合，下一擊傷害 +${helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 10}%`
         : "",
       guaranteedCounterCritical && actualDamageDealt > 0
         ? `【${chestAbility?.name}】深淵反擊：必定暴擊，傷害 +${counterDamageBonusPercent}%`
@@ -8137,13 +8137,13 @@ export default function Home() {
       astralSkillResolution.triggered
         ? `【${leggingsAbility?.name}】恢復 ${leggingsSkillHealing} 生命，下一次傷害技能暴擊率 +${astralSkillResolution.nextSkillCritRateBonusPercent}%`
         : "",
-      leggingsAbility?.id === "astral-sage-leggings" && weaponHitLanded
-        ? `【${leggingsAbility.name}】星軌步履留下星光殘留：下次攻擊 +${leggingsAbility.effects.astralSageLeggingsAttackBonusPercent ?? 12}%，奧術持續傷害已施加`
+      astralSageLeggingsTriggered
+        ? `【${leggingsAbility?.name}】星軌步履留下星光殘留：攻擊 +${leggingsAbility?.effects.astralSageLeggingsAttackBonusPercent ?? 10}%（最多 ${leggingsAbility?.effects.astralSageLeggingsMaxStacks ?? 3} 層），奧術持續傷害已施加`
         : "",
       weaponAbility?.id === "astral-sage-dagger" &&
       criticalHit &&
       weaponHitLanded
-        ? `【${weaponAbility.name}】星毒已施加：每回合造成目標最大生命 5% 傷害，魔法抗性 -15%`
+        ? `【${weaponAbility.name}】星毒已施加：每回合造成目標最大生命 5% 傷害，防禦 -10%`
         : "",
       leggingsAbility?.id === "asura-leggings" && criticalHit && weaponHitLanded
         ? `【${leggingsAbility.name}】阿修羅戰意堆疊 ${leggingsPassiveStateAfterPlayerAction.asuraCritStackTurns.length}/3，物理傷害 +${leggingsPassiveStateAfterPlayerAction.asuraCritStackTurns.length * (leggingsAbility.effects.asuraPhysicalDamageBonusPerCritPercent ?? 8)}%`
@@ -8896,7 +8896,7 @@ export default function Home() {
         ? Math.floor(
             damageTaken *
               ((chestAbility.effects.astralSageChestShieldConversionPercent ??
-                15) /
+                5) /
                 100)
           )
         : 0);
@@ -9232,7 +9232,7 @@ export default function Home() {
         : 0) +
       (galeSetEvasionTriggered ? 50 : 0) +
       (astralSageVisionTriggered
-        ? (helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 15)
+        ? (helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 10)
         : 0) +
       (battleMoonStalkerTwoPieceActive && playerEvaded ? 15 : 0);
     const nextWeaponTimedBuffs = weaponTimedBuffsAfterPlayerAction;
