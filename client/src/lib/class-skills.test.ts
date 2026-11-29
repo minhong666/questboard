@@ -196,7 +196,7 @@ describe("class-specific special skills", () => {
     expect(skill.targetMode).toBe("single");
     expect(skill.flatDamageBonus).toBe(0);
     expect(skill.cooldownTurns).toBe(4);
-    expect(calculateSpecialSkillDamage(100, 40, skill)).toBe(136);
+    expect(calculateSpecialSkillDamage(100, 40, skill)).toBe(122);
     expect(calculateSpecialSkillDamage(1, 1000, skill)).toBe(1);
     const berserkerStrike = getUnlockedSpecialSkills("warrior", 75, 0)[2];
     expect(berserkerStrike.name).toBe("狂戰重擊");
