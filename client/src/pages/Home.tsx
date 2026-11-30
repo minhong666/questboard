@@ -2599,6 +2599,18 @@ function normalizeProfileLoot(profileState: AppState): AppState {
       profileState.specialization,
       jobClass
     ),
+    equippedTitleId:
+      typeof profileState.equippedTitleId === "string" &&
+      ACHIEVEMENTS.some(
+        achievement =>
+          achievement.id === profileState.equippedTitleId &&
+          isTitleAchievement(achievement)
+      ) &&
+      normalizeAchievementIds(profileState.achievementClaimedIds).includes(
+        profileState.equippedTitleId
+      )
+        ? profileState.equippedTitleId
+        : null,
     achievementClaimedIds: Array.isArray(profileState.achievementClaimedIds)
       ? profileState.achievementClaimedIds.filter(
           (id): id is string => typeof id === "string"
@@ -11782,6 +11794,7 @@ export default function Home() {
       return {
         ...previous,
         coins: previous.coins + rewards.coins,
+        abilityPoints: previous.abilityPoints + rewards.abilityPoints,
         skillUpgradePoints:
           previous.skillUpgradePoints + rewards.skillUpgradePoints,
         achievementClaimedIds: [...previousClaimedIds, achievement.id],
@@ -11797,6 +11810,9 @@ export default function Home() {
       : "";
     const resourceRewards = [
       rewards.coins > 0 ? `+${rewards.coins} 金幣` : "",
+      rewards.abilityPoints > 0
+        ? `+${rewards.abilityPoints} 自選能力點`
+        : "",
       rewards.skillUpgradePoints > 0
         ? `+${rewards.skillUpgradePoints} 技能升級點`
         : "",
@@ -13980,6 +13996,9 @@ export default function Home() {
                         : "",
                       permanentStatReward,
                       claimRewards.coins > 0 ? `+${claimRewards.coins} 金幣` : "",
+                      claimRewards.abilityPoints > 0
+                        ? `+${claimRewards.abilityPoints} 自選能力點`
+                        : "",
                       claimRewards.skillUpgradePoints > 0
                         ? `+${claimRewards.skillUpgradePoints} 技能升級點`
                         : "",
