@@ -48,17 +48,37 @@ export function rollPercentChance(
   return chancePercent > 0 && randomValue < chancePercent / 100;
 }
 
+export function isArcaneEchoEligibleSkill(
+  weaponAbilityId: string | undefined,
+  hasSelectedSkill: boolean,
+  skillEffectType: SpecialSkillEffectType | undefined,
+  healPercentMaxHealth = 0
+) {
+  if (!hasSelectedSkill || skillEffectType === "passive") {
+    return false;
+  }
+  if (weaponAbilityId === "astral-sage-staff") {
+    return skillEffectType === "damage" || healPercentMaxHealth > 0;
+  }
+  return weaponAbilityId === "starlight-staff" && skillEffectType === "damage";
+}
+
 export function canTriggerArcaneEcho(
   weaponAbilityId: string | undefined,
   hasSelectedSkill: boolean,
   skillEffectType: SpecialSkillEffectType | undefined,
-  echoReady: boolean
+  echoReady: boolean,
+  healPercentMaxHealth = 0
 ) {
-  if (!echoReady || !hasSelectedSkill || skillEffectType === "passive") {
-    return false;
-  }
-  if (weaponAbilityId === "astral-sage-staff") return true;
-  return weaponAbilityId === "starlight-staff" && skillEffectType === "damage";
+  return (
+    echoReady &&
+    isArcaneEchoEligibleSkill(
+      weaponAbilityId,
+      hasSelectedSkill,
+      skillEffectType,
+      healPercentMaxHealth
+    )
+  );
 }
 
 export function addCappedStack(current: number, maximum: number) {

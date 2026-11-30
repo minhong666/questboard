@@ -150,6 +150,7 @@ import {
   advanceWeaponTimedBuffs,
   canTriggerArcaneEcho,
   getWeaponTimedBuffBonuses,
+  isArcaneEchoEligibleSkill,
   rollPercentChance,
   type WeaponPassiveBattleState,
   type WeaponTimedBuff,
@@ -202,7 +203,6 @@ import {
   getAllSpecialSkills,
   getNextSkillUnlockThreshold,
   getUnlockedSpecialSkills,
-  type SpecialSkillEffectType,
   type SkillStatusEffect,
   type SkillStatusKind,
 } from "../lib/class-skills";
@@ -5914,8 +5914,9 @@ export default function Home() {
     const arcaneEchoTriggered = canTriggerArcaneEcho(
       weaponAbility?.id,
       Boolean(selectedSkill),
-      selectedSkill?.effectType as SpecialSkillEffectType | undefined,
-      weaponPassiveState.arcaneEchoReady
+      selectedSkill?.effectType,
+      weaponPassiveState.arcaneEchoReady,
+      selectedSkill?.healPercentMaxHealth ?? 0
     );
     const arcaneEchoThreshold =
       weaponAbility?.id === "astral-sage-staff"
@@ -7448,13 +7449,14 @@ export default function Home() {
         critDamageTakenBonusPercent: 20,
       });
     }
-    const arcaneSkillCastThisTurn = Boolean(
-      (weaponAbility?.id === "starlight-staff" ||
-        weaponAbility?.id === "astral-sage-staff") &&
-        selectedSkill &&
-        selectedSkill.effectType !== "passive" &&
-        !actionLocked
-    );
+    const arcaneSkillCastThisTurn =
+      !actionLocked &&
+      isArcaneEchoEligibleSkill(
+        weaponAbility?.id,
+        Boolean(selectedSkill),
+        selectedSkill?.effectType,
+        selectedSkill?.healPercentMaxHealth ?? 0
+      );
     const arcaneNextCastCount =
       weaponPassiveState.arcaneSkillCastsSinceEcho +
       (arcaneSkillCastThisTurn && !arcaneEchoTriggered ? 1 : 0);
@@ -8135,7 +8137,7 @@ export default function Home() {
         : "",
       arcaneEchoTriggered
         ? weaponAbility?.id === "astral-sage-staff"
-          ? `【${weaponAbility.name}】奧術共鳴：${selectedSkill?.name}連續施放兩次，不進入冷卻`
+          ? `【${weaponAbility.name}】奧術共鳴：${selectedSkill?.name}（傷害或治療技能）連續施放兩次，不進入冷卻`
           : `【${weaponAbility?.name}】星語共鳴：本次技能傷害 +${weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30}%，不進入冷卻`
         : "",
       moonstringArrowShot
@@ -15775,7 +15777,7 @@ export default function Home() {
                     <small>
                       {getEquippedSpecialAbility("武器")?.id ===
                       "astral-sage-staff"
-                        ? "下一次技能連續施放兩次，且不進入冷卻"
+                        ? "下一次傷害或治療技能連續施放兩次，且不進入冷卻"
                         : "下一次技能傷害 +30%，不進入冷卻"}
                     </small>
                   </span>
