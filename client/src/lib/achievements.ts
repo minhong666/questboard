@@ -42,6 +42,42 @@ export const TITLE_ACHIEVEMENT_IDS = new Set([
   "milestone-coins-25000",
 ]);
 
+/** These achievements grant +1 to all four attributes, globally once per ID. */
+export const GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS = [
+  "ending",
+  "milestone-tasks-1000",
+  "milestone-tasks-500",
+  "milestone-xp-25000",
+  "milestone-xp-50000",
+  "milestone-focus-300",
+  "milestone-streak-180",
+  "milestone-monsters-200",
+  "milestone-level-50",
+  "milestone-level-75",
+] as const;
+
+const GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET = new Set<string>(
+  GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS
+);
+
+export function isGlobalPermanentStatAchievement(achievementId: string) {
+  return GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET.has(achievementId);
+}
+
+export function normalizeGlobalPermanentStatAchievementIds(value: unknown) {
+  return Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string =>
+              typeof id === "string" &&
+              GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET.has(id)
+          )
+        ),
+      ]
+    : [];
+}
+
 const integerProgress = (value: number, goal: number) => `${Math.min(value, goal)} / ${goal}`;
 const minutesProgress = (value: number, goal: number) =>
   `${Math.min(Math.floor(value / 60), goal)} / ${goal} 分鐘`;
@@ -95,6 +131,18 @@ export function getAchievementClaimRewards(
   return {
     coins: Math.max(0, Math.floor(achievement.rewardCoins)),
     skillUpgradePoints: Math.max(0, Math.floor(achievement.rewardSkillPoints ?? 0)),
+  };
+}
+
+export function getAchievementStatBonus(claimedIds: string[]) {
+  const permanentBonus = normalizeGlobalPermanentStatAchievementIds(
+    claimedIds
+  ).length;
+  return {
+    health: permanentBonus,
+    strength: permanentBonus,
+    defense: permanentBonus,
+    intelligence: permanentBonus,
   };
 }
 

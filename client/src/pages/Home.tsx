@@ -216,10 +216,14 @@ import {
 import { getLegacyProfileCandidate } from "../lib/profile-migration";
 import {
   ACHIEVEMENTS,
+  GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS,
   getAchievementClaimRewards,
+  getAchievementStatBonus,
   getAchievementTitle,
   getAchievementProgress,
+  isGlobalPermanentStatAchievement,
   isTitleAchievement,
+  normalizeGlobalPermanentStatAchievementIds,
   type AchievementContext,
 } from "../lib/achievements";
 import {
@@ -1038,6 +1042,8 @@ const NOTIFICATION_LAST_REMINDER_KEY =
   "questboard-notification-last-reminder-v1";
 const BOARD_SIZE_KEY = "questboard-board-size-v1";
 const ACTIVE_PROFILE_KEY = "questboard-active-profile-v1";
+const GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY =
+  "questboard-global-permanent-stat-achievements-v1";
 const HEALTH_RECOVERY_INTERVAL_MINUTES =
   GAME_RULES.health.recoveryIntervalMinutes;
 const HEALTH_RECOVERY_INTERVAL_MS =
@@ -2653,6 +2659,46 @@ function loadProfiles(): SaveProfile[] {
   }
 }
 
+function getGlobalPermanentStatAchievementIdsFromProfiles(
+  profiles: SaveProfile[]
+) {
+  return normalizeGlobalPermanentStatAchievementIds(
+    profiles.flatMap(profile =>
+      normalizeAchievementIds(profile.state.achievementClaimedIds)
+    )
+  );
+}
+
+function mergeGlobalPermanentStatAchievementIds(
+  currentIds: unknown,
+  importedIds: unknown,
+  profiles: SaveProfile[]
+) {
+  return normalizeGlobalPermanentStatAchievementIds([
+    ...(Array.isArray(currentIds) ? currentIds : []),
+    ...(Array.isArray(importedIds) ? importedIds : []),
+    ...getGlobalPermanentStatAchievementIdsFromProfiles(profiles),
+  ]);
+}
+
+function loadGlobalPermanentStatAchievementIds() {
+  if (typeof window === "undefined") return [];
+  let storedIds: unknown = [];
+  try {
+    storedIds = JSON.parse(
+      window.localStorage.getItem(GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY) ??
+        "[]"
+    );
+  } catch {
+    storedIds = [];
+  }
+  return mergeGlobalPermanentStatAchievementIds(
+    storedIds,
+    [],
+    loadProfiles()
+  );
+}
+
 function loadActiveProfileId() {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(ACTIVE_PROFILE_KEY);
@@ -2996,6 +3042,8 @@ export default function Home() {
     normalizeProfileLoot(loadState())
   );
   const [profiles, setProfiles] = useState<SaveProfile[]>(() => loadProfiles());
+  const [globalPermanentStatAchievementIds, setGlobalPermanentStatAchievementIds] =
+    useState<string[]>(() => loadGlobalPermanentStatAchievementIds());
   const [permanentlyDiscoveredEquipmentNames, setPermanentlyDiscoveredEquipmentNames] =
     useState<string[]>(() => {
       if (typeof window === "undefined") return [];
@@ -3739,23 +3787,30 @@ export default function Home() {
               100)
         )
       : 0;
+  const achievementStatBonus = getAchievementStatBonus(
+    globalPermanentStatAchievementIds
+  );
   const effectiveAbilities: CharacterAbilities = {
     health:
       state.abilities.health +
+      achievementStatBonus.health +
       classDefinition.bonuses.health +
       equipmentBonuses.abilities.health,
     strength:
       state.abilities.strength +
+      achievementStatBonus.strength +
       classDefinition.bonuses.strength +
       equipmentBonuses.abilities.strength +
       titanBastionConvertedDefense +
       azureDragonConvertedStrength,
     defense:
       state.abilities.defense +
+      achievementStatBonus.defense +
       classDefinition.bonuses.defense +
       equipmentBonuses.abilities.defense,
     intelligence:
       intelligenceBeforeLegendarySet +
+      achievementStatBonus.intelligence +
       titanBastionConvertedDefense +
       azureDragonConvertedIntelligence,
   };
@@ -3912,6 +3967,9 @@ export default function Home() {
     achievement,
     progress: getAchievementProgress(achievement, achievementContext),
     claimed: claimedAchievementIds.includes(achievement.id),
+    globalStatBonusClaimed: globalPermanentStatAchievementIds.includes(
+      achievement.id
+    ),
   }));
   const equippedTitle = ACHIEVEMENTS.find(
     achievement => achievement.id === state.equippedTitleId
@@ -4357,6 +4415,7 @@ export default function Home() {
         profile.id === activeProfileId ? { ...profile, state } : profile
       ),
       activeProfileId,
+      globalPermanentStatAchievementIds,
       boardSize,
       discoveredEquipmentNames: permanentlyDiscoveredEquipmentNames,
       notificationSettings,
@@ -4428,6 +4487,13 @@ export default function Home() {
           const nextActiveProfile = importedProfiles.find(
             profile => profile.id === nextActiveProfileId
           )!;
+          setGlobalPermanentStatAchievementIds(previous =>
+            mergeGlobalPermanentStatAchievementIds(
+              previous,
+              archive.globalPermanentStatAchievementIds,
+              importedProfiles
+            )
+          );
           setProfiles(importedProfiles);
           setActiveProfileId(nextActiveProfileId);
           setState(nextActiveProfile.state);
@@ -4504,6 +4570,7 @@ export default function Home() {
     activeProfileId,
     backgroundThemeId,
     boardSize,
+    globalPermanentStatAchievementIds,
     notificationSettings,
     permanentlyDiscoveredEquipmentNames,
     persistenceReady,
@@ -4531,6 +4598,18 @@ export default function Home() {
     if (activeProfileId)
       window.localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
   }, [profiles, activeProfileId, persistenceReady]);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    window.localStorage.setItem(
+      GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY,
+      JSON.stringify(
+        normalizeGlobalPermanentStatAchievementIds(
+          globalPermanentStatAchievementIds
+        )
+      )
+    );
+  }, [globalPermanentStatAchievementIds, persistenceReady]);
 
   useEffect(() => {
     const mergedNames = mergeDiscoveredEquipmentNames(
@@ -4633,6 +4712,27 @@ export default function Home() {
     window.addEventListener("storage", syncStoredProfiles);
     return () => window.removeEventListener("storage", syncStoredProfiles);
   }, [activeProfileId]);
+
+  useEffect(() => {
+    const syncGlobalAchievementBonuses = (event: StorageEvent) => {
+      if (event.key !== GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY) return;
+      let storedIds: unknown;
+      try {
+        storedIds = JSON.parse(event.newValue ?? "[]");
+      } catch {
+        return;
+      }
+      setGlobalPermanentStatAchievementIds(previous =>
+        normalizeGlobalPermanentStatAchievementIds([
+          ...previous,
+          ...(Array.isArray(storedIds) ? storedIds : []),
+        ])
+      );
+    };
+    window.addEventListener("storage", syncGlobalAchievementBonuses);
+    return () =>
+      window.removeEventListener("storage", syncGlobalAchievementBonuses);
+  }, []);
 
   useEffect(() => {
     const syncDiscoveredEquipment = (event: StorageEvent) => {
@@ -10153,6 +10253,13 @@ export default function Home() {
       const nextActiveProfile = importedProfiles.find(
         profile => profile.id === nextActiveProfileId
       )!;
+      setGlobalPermanentStatAchievementIds(previous =>
+        mergeGlobalPermanentStatAchievementIds(
+          previous,
+          archive.globalPermanentStatAchievementIds,
+          importedProfiles
+        )
+      );
       setProfiles(importedProfiles);
       setActiveProfileId(nextActiveProfileId);
       setState(nextActiveProfile.state);
@@ -11458,6 +11565,17 @@ export default function Home() {
     if (!status || !status.progress.completed || status.claimed) return;
     const { achievement } = status;
     const rewards = getAchievementClaimRewards(achievement);
+    const hasGlobalStatBonus = isGlobalPermanentStatAchievement(achievement.id);
+    const globalStatBonusAlreadyClaimed =
+      globalPermanentStatAchievementIds.includes(achievement.id);
+    if (hasGlobalStatBonus && !globalStatBonusAlreadyClaimed) {
+      setGlobalPermanentStatAchievementIds(previous =>
+        normalizeGlobalPermanentStatAchievementIds([
+          ...previous,
+          achievement.id,
+        ])
+      );
+    }
     setState(previous => {
       const previousClaimedIds = normalizeAchievementIds(
         previous.achievementClaimedIds
@@ -11474,6 +11592,11 @@ export default function Home() {
     const unlockedReward = isTitleAchievement(achievement)
       ? `稱號「${getAchievementTitle(achievement)}」已解鎖`
       : "";
+    const permanentStatReward = hasGlobalStatBonus
+      ? globalStatBonusAlreadyClaimed
+        ? "四項屬性永久各 +1（全域已領取）"
+        : "四項屬性永久各 +1（全域一次）"
+      : "";
     const resourceRewards = [
       rewards.coins > 0 ? `+${rewards.coins} 金幣` : "",
       rewards.skillUpgradePoints > 0
@@ -11482,7 +11605,7 @@ export default function Home() {
     ]
       .filter(Boolean)
       .join("、");
-    const claimSummary = [unlockedReward, resourceRewards]
+    const claimSummary = [unlockedReward, permanentStatReward, resourceRewards]
       .filter(Boolean)
       .join("；");
     showToast(
@@ -13599,7 +13722,7 @@ export default function Home() {
                   </div>
                   <h2>成就里程碑</h2>
                   <p>
-                    完成任務、專注計時與戰鬥挑戰，解鎖專屬稱號並選擇佩戴；成就進度與獎勵依存檔獨立記錄。
+                    成就進度與一般獎勵依存檔獨立記錄；指定十項成就的永久屬性獎勵共用於所有存檔，每項僅能領取一次。
                   </p>
                 </div>
                 <div className="achievement-trophy-count">
@@ -13630,19 +13753,34 @@ export default function Home() {
                     }
                   </strong>
                 </div>
+                <div className="achievement-summary-card panel-card">
+                  <span>全域永久屬性獎勵</span>
+                  <strong>
+                    +{achievementStatBonus.health} / {GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS.length}
+                  </strong>
+                  <small>四項屬性各 +1</small>
+                </div>
               </div>
               <div className="achievement-grid">
                 {achievementStatuses.map(
-                  ({ achievement, progress, claimed }) => {
+                  ({ achievement, progress, claimed, globalStatBonusClaimed }) => {
                     const progressPercent = Math.min(
                       100,
                       Math.round((progress.value / progress.goal) * 100)
                     );
                     const claimRewards = getAchievementClaimRewards(achievement);
+                    const permanentStatReward = isGlobalPermanentStatAchievement(
+                      achievement.id
+                    )
+                      ? globalStatBonusClaimed
+                        ? "永久四項屬性各 +1（已全域領取）"
+                        : "永久四項屬性各 +1（所有存檔限領一次）"
+                      : "";
                     const rewardLabels = [
                       isTitleAchievement(achievement)
                         ? `稱號：${getAchievementTitle(achievement)}`
                         : "",
+                      permanentStatReward,
                       claimRewards.coins > 0 ? `+${claimRewards.coins} 金幣` : "",
                       claimRewards.skillUpgradePoints > 0
                         ? `+${claimRewards.skillUpgradePoints} 技能升級點`

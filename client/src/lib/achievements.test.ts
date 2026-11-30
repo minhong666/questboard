@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ACHIEVEMENTS,
+  GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS,
   getAchievementClaimRewards,
   getAchievementProgress,
+  getAchievementStatBonus,
   isTitleAchievement,
+  normalizeGlobalPermanentStatAchievementIds,
 } from "./achievements";
 
 describe("achievements", () => {
@@ -92,6 +95,56 @@ describe("achievements", () => {
     expect(
       ACHIEVEMENTS.filter(isTitleAchievement).map(achievement => achievement.title)
     ).toEqual(titleNames);
+  });
+
+  it("grants global permanent stat bonuses once for the selected achievements", () => {
+    expect(GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS).toHaveLength(10);
+    const selectedIds = new Set<string>(
+      GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS
+    );
+    expect(
+      ACHIEVEMENTS.filter(achievement => selectedIds.has(achievement.id))
+        .map(achievement => achievement.title)
+        .sort()
+    ).toEqual(
+      [
+        "結局",
+        "任務不朽者",
+        "任務傳奇",
+        "傳奇旅者",
+        "世界級冒險家",
+        "專注賢者",
+        "永燃之火",
+        "深淵終結者",
+        "傳奇等級",
+        "巔峰之境",
+      ].sort()
+    );
+    expect(
+      GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS.every(id =>
+        ACHIEVEMENTS.some(achievement => achievement.id === id)
+      )
+    ).toBe(true);
+    expect(
+      normalizeGlobalPermanentStatAchievementIds([
+        "ending",
+        "ending",
+        "first-quest",
+      ])
+    ).toEqual(["ending"]);
+    expect(
+      getAchievementStatBonus([
+        "ending",
+        "ending",
+        "milestone-level-50",
+        "first-quest",
+      ])
+    ).toEqual({
+      health: 2,
+      strength: 2,
+      defense: 2,
+      intelligence: 2,
+    });
   });
 
   it("returns configured coin and skill-point rewards", () => {

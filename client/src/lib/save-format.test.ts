@@ -11,6 +11,7 @@ describe("save archive format", () => {
       savedAt: 123,
       profiles: [{ id: "save-1" }],
       activeProfileId: "save-1",
+      globalPermanentStatAchievementIds: ["ending"],
       boardSize: 5,
       discoveredEquipmentNames: ["晨星"],
       notificationSettings: { enabled: true },
@@ -19,6 +20,7 @@ describe("save archive format", () => {
 
     expect(archive.format).toBe("questboard-save");
     expect(archive.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION);
+    expect(archive.globalPermanentStatAchievementIds).toEqual(["ending"]);
     expect(archive).not.toHaveProperty("sharedAchievementClaimedIds");
   });
 
@@ -30,6 +32,7 @@ describe("save archive format", () => {
     const archive = parseSaveArchive(JSON.stringify([legacyProfile]));
     expect(archive.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION);
     expect(archive.profiles).toEqual([legacyProfile]);
+    expect(archive.globalPermanentStatAchievementIds).toEqual([]);
     expect(archive.boardSize).toBe(4);
   });
 
@@ -42,6 +45,7 @@ describe("save archive format", () => {
       savedAt: 456,
       profiles,
       activeProfileId: "save-a",
+      globalPermanentStatAchievementIds: ["milestone-tasks-500"],
       boardSize: 4,
       discoveredEquipmentNames: [],
       notificationSettings: null,
@@ -50,6 +54,9 @@ describe("save archive format", () => {
     const restored = parseSaveArchive(JSON.stringify(archive));
 
     expect(restored.profiles).toEqual(profiles);
+    expect(restored.globalPermanentStatAchievementIds).toEqual([
+      "milestone-tasks-500",
+    ]);
     expect(restored).not.toHaveProperty("sharedAchievementClaimedIds");
   });
 
@@ -68,6 +75,7 @@ describe("save archive format", () => {
     );
 
     expect(archive.profiles).toEqual([profileA, profileB]);
+    expect(archive.globalPermanentStatAchievementIds).toEqual([]);
     expect(archive).not.toHaveProperty("sharedAchievementClaimedIds");
   });
 
