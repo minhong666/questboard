@@ -1041,7 +1041,6 @@ const lootCategoryMeta: Record<
 const STORAGE_KEY = "questboard-rpg-state-v1";
 const PROFILES_STORAGE_KEY = "questboard-rpg-profiles-v1";
 const DISCOVERED_EQUIPMENT_STORAGE_KEY = "questboard-equipment-codex-discovered-v1";
-const SHARED_ACHIEVEMENTS_STORAGE_KEY = "questboard-shared-achievements-v1";
 const LOCAL_SAVE_UPDATED_AT_KEY = "questboard-save-updated-at-v1";
 const NOTIFICATION_SETTINGS_KEY = "questboard-notification-settings-v1";
 const NOTIFICATION_LAST_REMINDER_KEY =
@@ -2668,25 +2667,6 @@ function loadActiveProfileId() {
   return window.localStorage.getItem(ACTIVE_PROFILE_KEY);
 }
 
-function loadSharedAchievementClaimedIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const saved = JSON.parse(
-      window.localStorage.getItem(SHARED_ACHIEVEMENTS_STORAGE_KEY) ?? "null"
-    ) as { claimedIds?: unknown } | null;
-    const sharedIds = normalizeAchievementIds(saved?.claimedIds);
-    const legacyIds = [
-      ...normalizeAchievementIds(loadState().achievementClaimedIds),
-      ...loadProfiles().flatMap(profile =>
-        normalizeAchievementIds(profile.state.achievementClaimedIds)
-      ),
-    ];
-    return [...new Set([...sharedIds, ...legacyIds])];
-  } catch {
-    return [];
-  }
-}
-
 function makeProfile(name: string, profileState: AppState): SaveProfile {
   return {
     id: `save-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -3038,8 +3018,6 @@ export default function Home() {
         return [];
       }
     });
-  const [sharedAchievementClaimedIds, setSharedAchievementClaimedIds] =
-    useState<string[]>(() => loadSharedAchievementClaimedIds());
   const [notificationSettings, setNotificationSettings] =
     useState<NotificationSettings>(() => loadNotificationSettings());
   const [notificationPermission, setNotificationPermission] = useState<
@@ -3771,7 +3749,7 @@ export default function Home() {
         )
       : 0;
   const achievementStatBonus = getAchievementStatBonus(
-    sharedAchievementClaimedIds
+    normalizeAchievementIds(state.achievementClaimedIds)
   );
   const effectiveAbilities: CharacterAbilities = {
     health:
@@ -3943,7 +3921,9 @@ export default function Home() {
       id => id === "boss-final" || id.startsWith("boss-final-")
     ),
   };
-  const claimedAchievementIds = sharedAchievementClaimedIds;
+  const claimedAchievementIds = normalizeAchievementIds(
+    state.achievementClaimedIds
+  );
   const achievementStatuses = ACHIEVEMENTS.map(achievement => ({
     achievement,
     progress: getAchievementProgress(achievement, achievementContext),
@@ -4448,7 +4428,6 @@ export default function Home() {
       activeProfileId,
       boardSize,
       discoveredEquipmentNames: permanentlyDiscoveredEquipmentNames,
-      sharedAchievementClaimedIds,
       notificationSettings,
       backgroundThemeId,
     });
@@ -4525,7 +4504,6 @@ export default function Home() {
           setPermanentlyDiscoveredEquipmentNames(
             parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
           );
-          setSharedAchievementClaimedIds(archive.sharedAchievementClaimedIds);
           const importedNotifications =
             archive.notificationSettings as Partial<NotificationSettings> | null;
           setNotificationSettings({
@@ -4599,7 +4577,6 @@ export default function Home() {
     permanentlyDiscoveredEquipmentNames,
     persistenceReady,
     profiles,
-    sharedAchievementClaimedIds,
     state,
   ]);
 
@@ -4640,13 +4617,6 @@ export default function Home() {
       JSON.stringify(mergedNames)
     );
   }, [state.inventory, profiles, permanentlyDiscoveredEquipmentNames]);
-
-  useEffect(() => {
-    window.localStorage.setItem(
-      SHARED_ACHIEVEMENTS_STORAGE_KEY,
-      JSON.stringify({ claimedIds: sharedAchievementClaimedIds })
-    );
-  }, [sharedAchievementClaimedIds]);
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -4752,15 +4722,6 @@ export default function Home() {
     };
     window.addEventListener("storage", syncDiscoveredEquipment);
     return () => window.removeEventListener("storage", syncDiscoveredEquipment);
-  }, []);
-
-  useEffect(() => {
-    const syncSharedAchievements = (event: StorageEvent) => {
-      if (event.key !== SHARED_ACHIEVEMENTS_STORAGE_KEY) return;
-      setSharedAchievementClaimedIds(loadSharedAchievementClaimedIds());
-    };
-    window.addEventListener("storage", syncSharedAchievements);
-    return () => window.removeEventListener("storage", syncSharedAchievements);
   }, []);
 
   useEffect(() => {
@@ -10404,7 +10365,6 @@ export default function Home() {
       setPermanentlyDiscoveredEquipmentNames(
         parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
       );
-      setSharedAchievementClaimedIds(archive.sharedAchievementClaimedIds);
       const importedNotifications =
         archive.notificationSettings as Partial<NotificationSettings> | null;
       setNotificationSettings({
@@ -11704,11 +11664,6 @@ export default function Home() {
     if (!status || !status.progress.completed || status.claimed) return;
     const { achievement } = status;
     const rewards = getAchievementClaimRewards(achievement);
-    setSharedAchievementClaimedIds(previous =>
-      previous.includes(achievement.id)
-        ? previous
-        : [...previous, achievement.id]
-    );
     setState(previous => {
       const previousClaimedIds = normalizeAchievementIds(
         previous.achievementClaimedIds
@@ -13847,7 +13802,7 @@ export default function Home() {
                   </div>
                   <h2>成就里程碑</h2>
                   <p>
-                    完成任務、專注計時與戰鬥挑戰，解鎖專屬稱號並選擇佩戴；里程碑由所有存檔共用。
+                    完成任務、專注計時與戰鬥挑戰，解鎖專屬稱號並選擇佩戴；成就進度與獎勵依存檔獨立記錄。
                   </p>
                 </div>
                 <div className="achievement-trophy-count">

@@ -9,7 +9,6 @@ export type SaveArchive = {
   activeProfileId: string | null;
   boardSize: 3 | 4 | 5;
   discoveredEquipmentNames: string[];
-  sharedAchievementClaimedIds: string[];
   notificationSettings: unknown;
   backgroundThemeId: string;
 };
@@ -56,9 +55,6 @@ function migrateToCurrent(value: unknown): SaveArchive {
     boardSize: normalizeBoardSize(source.boardSize),
     discoveredEquipmentNames: normalizeStringArray(
       source.discoveredEquipmentNames
-    ),
-    sharedAchievementClaimedIds: normalizeStringArray(
-      source.sharedAchievementClaimedIds
     ),
     notificationSettings: source.notificationSettings ?? null,
     backgroundThemeId:
