@@ -148,6 +148,7 @@ import {
 import {
   INITIAL_WEAPON_PASSIVE_BATTLE_STATE,
   advanceWeaponTimedBuffs,
+  canTriggerArcaneEcho,
   getWeaponTimedBuffBonuses,
   rollPercentChance,
   type WeaponPassiveBattleState,
@@ -201,6 +202,7 @@ import {
   getAllSpecialSkills,
   getNextSkillUnlockThreshold,
   getUnlockedSpecialSkills,
+  type SpecialSkillEffectType,
   type SkillStatusEffect,
   type SkillStatusKind,
 } from "../lib/class-skills";
@@ -5909,11 +5911,11 @@ export default function Home() {
                 : 5,
         }
       : undefined;
-    const arcaneEchoTriggered = Boolean(
-      (weaponAbility?.id === "starlight-staff" ||
-        weaponAbility?.id === "astral-sage-staff") &&
-        selectedSkill?.effectType === "damage" &&
-        weaponPassiveState.arcaneEchoReady
+    const arcaneEchoTriggered = canTriggerArcaneEcho(
+      weaponAbility?.id,
+      Boolean(selectedSkill),
+      selectedSkill?.effectType as SpecialSkillEffectType | undefined,
+      weaponPassiveState.arcaneEchoReady
     );
     const arcaneEchoThreshold =
       weaponAbility?.id === "astral-sage-staff"
@@ -6006,12 +6008,17 @@ export default function Home() {
             dodgeRateBonusPercent: selectedSkill.dodgeRateBonusPercent ?? 0,
           }
         : null;
-    const activeBuff = combineBattleBuffs(
-      newActiveBuff ? [...activeBuffLayers, newActiveBuff] : activeBuffLayers
-    );
-    const nextActiveBuffLayers = tickBattleBuffLayers(
-      newActiveBuff ? [...activeBuffLayers, newActiveBuff] : activeBuffLayers
-    );
+    const addedActiveBuffLayers = newActiveBuff
+      ? Array.from({ length: arcaneEchoTriggered ? 2 : 1 }, () => newActiveBuff)
+      : [];
+    const activeBuff = combineBattleBuffs([
+      ...activeBuffLayers,
+      ...addedActiveBuffLayers,
+    ]);
+    const nextActiveBuffLayers = tickBattleBuffLayers([
+      ...activeBuffLayers,
+      ...addedActiveBuffLayers,
+    ]);
     const nextActiveBuff = combineBattleBuffs(nextActiveBuffLayers);
     const monster = activeBattleMonster;
     const targetGroupMember =
@@ -6479,7 +6486,7 @@ export default function Home() {
       (damageType === "魔法" && battleAstralSageTwoPieceActive
         ? astralEnergyStacksForAction * 3
         : 0) +
-      (arcaneEchoTriggered
+      (arcaneEchoTriggered && weaponAbility?.id === "starlight-staff"
         ? (weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30)
         : 0) +
       mythicCalibrationStacks *
@@ -7445,6 +7452,7 @@ export default function Home() {
       (weaponAbility?.id === "starlight-staff" ||
         weaponAbility?.id === "astral-sage-staff") &&
         selectedSkill &&
+        selectedSkill.effectType !== "passive" &&
         !actionLocked
     );
     const arcaneNextCastCount =
@@ -8126,7 +8134,9 @@ export default function Home() {
         ? `【${weaponAbility?.name}】彈跳雷擊造成 ${weaponAreaDamageApplied} 點傷害`
         : "",
       arcaneEchoTriggered
-        ? `【${weaponAbility?.name}】星語共鳴：本次技能傷害 +${weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30}%，不進入冷卻`
+        ? weaponAbility?.id === "astral-sage-staff"
+          ? `【${weaponAbility.name}】奧術共鳴：${selectedSkill?.name}連續施放兩次，不進入冷卻`
+          : `【${weaponAbility?.name}】星語共鳴：本次技能傷害 +${weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30}%，不進入冷卻`
         : "",
       moonstringArrowShot
         ? `【${weaponAbility?.name}】月華穿透：無視防禦 ${weaponAbility?.effects.moonstringDefensePiercePercent ?? 25}%，敵人下次攻擊命中率降低`
@@ -9557,7 +9567,9 @@ export default function Home() {
           ]
         : []),
       ...(chestAbility?.id === "astral-sage-chest" && damageTaken > 0
-        ? [`【${chestAbility.name}】將所受傷害的 15% 轉為護盾。`]
+        ? [
+            `【${chestAbility.name}】將所受傷害的 ${chestAbility.effects.astralSageChestShieldConversionPercent ?? 5}% 轉為護盾。`,
+          ]
         : []),
       ...(starCoreShieldGain > 0
         ? [
@@ -15763,7 +15775,7 @@ export default function Home() {
                     <small>
                       {getEquippedSpecialAbility("武器")?.id ===
                       "astral-sage-staff"
-                        ? "下一次傷害技能連續施放兩次，且不進入冷卻"
+                        ? "下一次技能連續施放兩次，且不進入冷卻"
                         : "下一次技能傷害 +30%，不進入冷卻"}
                     </small>
                   </span>

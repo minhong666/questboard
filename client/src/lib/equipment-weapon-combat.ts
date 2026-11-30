@@ -1,4 +1,5 @@
 import type { EquipmentSpecialAbilityId } from "./equipment-special-abilities";
+import type { SpecialSkillEffectType } from "./class-skills";
 
 export type WeaponPassiveBattleState = {
   ironGuardStacks: number;
@@ -45,6 +46,19 @@ export function rollPercentChance(
   randomValue = Math.random()
 ) {
   return chancePercent > 0 && randomValue < chancePercent / 100;
+}
+
+export function canTriggerArcaneEcho(
+  weaponAbilityId: string | undefined,
+  hasSelectedSkill: boolean,
+  skillEffectType: SpecialSkillEffectType | undefined,
+  echoReady: boolean
+) {
+  if (!echoReady || !hasSelectedSkill || skillEffectType === "passive") {
+    return false;
+  }
+  if (weaponAbilityId === "astral-sage-staff") return true;
+  return weaponAbilityId === "starlight-staff" && skillEffectType === "damage";
 }
 
 export function addCappedStack(current: number, maximum: number) {
