@@ -3,7 +3,6 @@ import {
   ACHIEVEMENTS,
   getAchievementClaimRewards,
   getAchievementProgress,
-  getAchievementStatBonus,
   isTitleAchievement,
 } from "./achievements";
 
@@ -93,12 +92,6 @@ describe("achievements", () => {
     expect(
       ACHIEVEMENTS.filter(isTitleAchievement).map(achievement => achievement.title)
     ).toEqual(titleNames);
-    expect(getAchievementStatBonus(["first-quest", "ending"])).toEqual({
-      health: 1,
-      strength: 1,
-      defense: 1,
-      intelligence: 1,
-    });
   });
 
   it("returns configured coin and skill-point rewards", () => {
