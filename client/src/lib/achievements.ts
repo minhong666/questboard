@@ -98,20 +98,6 @@ export function getAchievementClaimRewards(
   };
 }
 
-export function getAchievementStatBonus(claimedIds: string[]) {
-  const claimed = new Set(claimedIds);
-  const permanentBonus = ACHIEVEMENTS.filter(
-    achievement =>
-      claimed.has(achievement.id) && !TITLE_ACHIEVEMENT_IDS.has(achievement.id)
-  ).length;
-  return {
-    health: permanentBonus,
-    strength: permanentBonus,
-    defense: permanentBonus,
-    intelligence: permanentBonus,
-  };
-}
-
 const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
   ...createMilestoneSeries({
     prefix: "milestone-tasks",

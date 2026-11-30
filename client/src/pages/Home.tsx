@@ -224,7 +224,6 @@ import { getLegacyProfileCandidate } from "../lib/profile-migration";
 import {
   ACHIEVEMENTS,
   getAchievementClaimRewards,
-  getAchievementStatBonus,
   getAchievementTitle,
   getAchievementProgress,
   isTitleAchievement,
@@ -3748,30 +3747,23 @@ export default function Home() {
               100)
         )
       : 0;
-  const achievementStatBonus = getAchievementStatBonus(
-    normalizeAchievementIds(state.achievementClaimedIds)
-  );
   const effectiveAbilities: CharacterAbilities = {
     health:
       state.abilities.health +
-      achievementStatBonus.health +
       classDefinition.bonuses.health +
       equipmentBonuses.abilities.health,
     strength:
       state.abilities.strength +
-      achievementStatBonus.strength +
       classDefinition.bonuses.strength +
       equipmentBonuses.abilities.strength +
       titanBastionConvertedDefense +
       azureDragonConvertedStrength,
     defense:
       state.abilities.defense +
-      achievementStatBonus.defense +
       classDefinition.bonuses.defense +
       equipmentBonuses.abilities.defense,
     intelligence:
       intelligenceBeforeLegendarySet +
-      achievementStatBonus.intelligence +
       titanBastionConvertedDefense +
       azureDragonConvertedIntelligence,
   };
@@ -11679,7 +11671,7 @@ export default function Home() {
     });
     const unlockedReward = isTitleAchievement(achievement)
       ? `稱號「${getAchievementTitle(achievement)}」已解鎖`
-      : "生命、力量、防禦、智力永久 +1";
+      : "";
     const resourceRewards = [
       rewards.coins > 0 ? `+${rewards.coins} 金幣` : "",
       rewards.skillUpgradePoints > 0
@@ -11688,8 +11680,11 @@ export default function Home() {
     ]
       .filter(Boolean)
       .join("、");
+    const claimSummary = [unlockedReward, resourceRewards]
+      .filter(Boolean)
+      .join("；");
     showToast(
-      `成就「${achievement.title}」已領取：${unlockedReward}${resourceRewards ? `；${resourceRewards}` : ""}`
+      `成就「${achievement.title}」已領取${claimSummary ? `：${claimSummary}` : ""}`
     );
   };
 
@@ -13833,12 +13828,6 @@ export default function Home() {
                     }
                   </strong>
                 </div>
-                <div className="achievement-summary-card panel-card">
-                  <span>永久能力加成</span>
-                  <strong>
-                    +{achievementStatBonus.health} 四項屬性
-                  </strong>
-                </div>
               </div>
               <div className="achievement-grid">
                 {achievementStatuses.map(
@@ -13851,7 +13840,7 @@ export default function Home() {
                     const rewardLabels = [
                       isTitleAchievement(achievement)
                         ? `稱號：${getAchievementTitle(achievement)}`
-                        : "永久能力：生命、力量、防禦、智力各 +1",
+                        : "",
                       claimRewards.coins > 0 ? `+${claimRewards.coins} 金幣` : "",
                       claimRewards.skillUpgradePoints > 0
                         ? `+${claimRewards.skillUpgradePoints} 技能升級點`
