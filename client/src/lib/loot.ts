@@ -165,10 +165,10 @@ const equipmentSetThemes: Array<{
     four: {
       label: "聖衛壁壘",
       bonuses: {
-        health: 150,
+        health: 170,
         defense: 10,
         strength: 10,
-        damageReductionPercent: 25,
+        damageReductionPercent: 15,
       },
     },
   },
@@ -179,7 +179,7 @@ const equipmentSetThemes: Array<{
     two: { label: "月影步", bonuses: { strength: 10, dodgeRate: 3 } },
     four: {
       label: "無聲獵殺",
-      bonuses: { strength: 15, dodgeRate: 5 },
+      bonuses: { strength: 15, dodgeRate: 5, critRate: 5 },
     },
   },
   {
@@ -194,8 +194,9 @@ const equipmentSetThemes: Array<{
       label: "萬象洞悉",
       bonuses: {
         intelligence: 15,
+        defense: 7,
         castSpeedPercent: 20,
-        magicPenetrationPercent: 15,
+        magicPenetrationPercent: 20,
       },
     },
   },
@@ -207,9 +208,9 @@ const equipmentSetThemes: Array<{
     four: {
       label: "不動壁壘",
       bonuses: {
-        health: 250,
-        defense: 10,
-        damageBonusPercent: -20,
+        health: 200,
+        defense: 12,
+        damageBonusPercent: -25,
         damageReductionPercent: 20,
       },
     },
@@ -221,7 +222,7 @@ const equipmentSetThemes: Array<{
     two: { label: "雷霆蓄勢", bonuses: { strength: 10, critRate: 3 } },
     four: {
       label: "風暴連斬",
-      bonuses: { strength: 15, critRate: 10, critDamage: 10 },
+      bonuses: { strength: 10, critRate: 5, critDamage: 10 },
     },
   },
   {

@@ -446,8 +446,8 @@ describe("QuestBoard loot", () => {
       ],
     });
     expect(getEquipmentSetBonuses(pieces)).toMatchObject({
-      abilities: { health: 150, defense: 10, strength: 10 },
-      combat: { critDamage: 0, damageReductionPercent: 25 },
+      abilities: { health: 170, defense: 10, strength: 10 },
+      combat: { critDamage: 0, damageReductionPercent: 15 },
       activeSets: [
         {
           equippedCount: 4,
@@ -455,10 +455,10 @@ describe("QuestBoard loot", () => {
             {
               pieces: 4,
               bonuses: {
-                health: 150,
+                health: 170,
                 defense: 10,
                 strength: 10,
-                damageReductionPercent: 25,
+                damageReductionPercent: 15,
               },
             },
           ],
@@ -471,8 +471,8 @@ describe("QuestBoard loot", () => {
       setId: "dawn-warden-神話",
     }));
     expect(getEquipmentSetBonuses(mythicPieces)).toMatchObject({
-      abilities: { health: 150, defense: 10, strength: 10 },
-      combat: { damageReductionPercent: 25 },
+      abilities: { health: 170, defense: 10, strength: 10 },
+      combat: { damageReductionPercent: 15 },
     });
   });
 
@@ -489,19 +489,19 @@ describe("QuestBoard loot", () => {
     ).toMatchObject({ strength: 15 });
     expect(
       getEquipmentSetBonuses(fourPieces("moon-stalker-普通")).combat
-    ).toMatchObject({ dodgeRate: 5 });
+    ).toMatchObject({ dodgeRate: 5, critRate: 5 });
     expect(
       getEquipmentSetBonuses(fourPieces("astral-sage-普通")).abilities
-    ).toMatchObject({ intelligence: 15 });
+    ).toMatchObject({ intelligence: 15, defense: 7 });
     expect(
       getEquipmentSetBonuses(fourPieces("astral-sage-普通")).combat
-    ).toMatchObject({ castSpeedPercent: 20, magicPenetrationPercent: 15 });
+    ).toMatchObject({ castSpeedPercent: 20, magicPenetrationPercent: 20 });
     expect(
       getEquipmentSetBonuses(fourPieces("storm-sword-普通")).abilities
-    ).toMatchObject({ strength: 15 });
+    ).toMatchObject({ strength: 10 });
     expect(
       getEquipmentSetBonuses(fourPieces("storm-sword-普通")).combat
-    ).toMatchObject({ critRate: 10, critDamage: 10 });
+    ).toMatchObject({ critRate: 5, critDamage: 10 });
     expect(
       getEquipmentSetBonuses(fourPieces("azure-dragon-普通").slice(0, 2))
         .abilities
@@ -527,25 +527,25 @@ describe("QuestBoard loot", () => {
         getEquipmentSetBonuses(fourPieces(`moon-stalker-${rarity}`))
       ).toMatchObject({
         abilities: { strength: 15 },
-        combat: { dodgeRate: 5 },
+        combat: { dodgeRate: 5, critRate: 5 },
       });
       expect(
         getEquipmentSetBonuses(fourPieces(`astral-sage-${rarity}`))
       ).toMatchObject({
-        abilities: { intelligence: 15 },
-        combat: { castSpeedPercent: 20, magicPenetrationPercent: 15 },
+        abilities: { intelligence: 15, defense: 7 },
+        combat: { castSpeedPercent: 20, magicPenetrationPercent: 20 },
       });
       expect(
         getEquipmentSetBonuses(fourPieces(`titan-bastion-${rarity}`))
       ).toMatchObject({
-        abilities: { health: 250, defense: 10 },
-        combat: { damageBonusPercent: -20, damageReductionPercent: 20 },
+        abilities: { health: 200, defense: 12 },
+        combat: { damageBonusPercent: -25, damageReductionPercent: 20 },
       });
       expect(
         getEquipmentSetBonuses(fourPieces(`storm-sword-${rarity}`))
       ).toMatchObject({
-        abilities: { strength: 15 },
-        combat: { critRate: 10, critDamage: 10 },
+        abilities: { strength: 10 },
+        combat: { critRate: 5, critDamage: 10 },
       });
       expect(
         getEquipmentSetBonuses(fourPieces(`azure-dragon-${rarity}`))
@@ -601,7 +601,7 @@ describe("QuestBoard loot", () => {
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
         abilities: { strength: 15 },
-        combat: { dodgeRate: 5 },
+        combat: { dodgeRate: 5, critRate: 5 },
         activeSets: [
           {
             activeBonuses: [
@@ -631,8 +631,8 @@ describe("QuestBoard loot", () => {
         combat: { castSpeedPercent: 10 },
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
-        abilities: { intelligence: 15 },
-        combat: { castSpeedPercent: 20, magicPenetrationPercent: 15 },
+        abilities: { intelligence: 15, defense: 7 },
+        combat: { castSpeedPercent: 20, magicPenetrationPercent: 20 },
       });
     }
   });
@@ -661,17 +661,17 @@ describe("QuestBoard loot", () => {
         ],
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
-        abilities: { health: 250, defense: 10 },
-        combat: { damageBonusPercent: -20, damageReductionPercent: 20 },
+        abilities: { health: 200, defense: 12 },
+        combat: { damageBonusPercent: -25, damageReductionPercent: 20 },
         activeSets: [
           {
             activeBonuses: [
               {
                 pieces: 4,
                 bonuses: {
-                  health: 250,
-                  defense: 10,
-                  damageBonusPercent: -20,
+                  health: 200,
+                  defense: 12,
+                  damageBonusPercent: -25,
                   damageReductionPercent: 20,
                 },
               },
@@ -695,8 +695,8 @@ describe("QuestBoard loot", () => {
       activeSets: [{ equippedCount: 2, activeBonuses: [{ pieces: 2 }] }],
     });
     expect(getEquipmentSetBonuses(mixedPieces)).toMatchObject({
-      abilities: { health: 150, defense: 10, strength: 10 },
-      combat: { damageReductionPercent: 25 },
+      abilities: { health: 170, defense: 10, strength: 10 },
+      combat: { damageReductionPercent: 15 },
       activeSets: [{ equippedCount: 4, activeBonuses: [{ pieces: 4 }] }],
     });
   });
@@ -728,8 +728,8 @@ describe("QuestBoard loot", () => {
       { ...equipment("mythic-charm", "護身符"), setId: "storm-sword-神話" },
     ];
     expect(getEquipmentSetBonuses(mythicPieces)).toMatchObject({
-      abilities: { strength: 15 },
-      combat: { critRate: 10, critDamage: 10 },
+      abilities: { strength: 10 },
+      combat: { critRate: 5, critDamage: 10 },
     });
   });
 
