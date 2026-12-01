@@ -3,6 +3,12 @@ import {
   getLegendaryWeaponAbilityIdByName,
 } from "./equipment-weapon-abilities";
 
+export const MOUNTAIN_SET_BONUS = {
+  damageReductionPercent: 20,
+  resistancePercent: 25,
+  healingPercentMaxHealth: 1,
+} as const;
+
 export type EquipmentSpecialAbilityId =
   | "law-calibration"
   | "void-gaze"
@@ -566,11 +572,11 @@ const legendaryAbilities: Partial<
     id: "mountain-leggings",
     name: "山脈壁壘",
     description:
-      "生命值低於 50% 時，防禦提高 20%，物理與魔法傷害抗性各提高 10%。",
+      "生命值低於 50% 時，防禦提高 20%，物理與魔法傷害抗性各提高 5%。",
     effects: {
       mountainDefenseBelowHalfHealthPercent: 20,
-      mountainPhysicalResistanceBelowHalfHealthPercent: 10,
-      mountainMagicResistanceBelowHalfHealthPercent: 10,
+      mountainPhysicalResistanceBelowHalfHealthPercent: 5,
+      mountainMagicResistanceBelowHalfHealthPercent: 5,
     },
   },
   "gale-leggings": {
@@ -845,10 +851,10 @@ const legendaryAbilities: Partial<
   "low-health-resistance": {
     id: "low-health-resistance",
     name: "山脈守護",
-    description: "生命值低於 50% 時，物理與魔法傷害抗性各提高 20%。",
+    description: "生命值低於 50% 時，物理與魔法傷害抗性各提高 10%。",
     effects: {
-      physicalResistanceBelowHalfHealthPercent: 20,
-      magicResistanceBelowHalfHealthPercent: 20,
+      physicalResistanceBelowHalfHealthPercent: 10,
+      magicResistanceBelowHalfHealthPercent: 10,
     },
   },
   "phoenix-rebirth": {

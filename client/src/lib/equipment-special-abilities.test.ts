@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RPG_EQUIPMENT_TEMPLATES } from "./equipment-database";
+import { capCombinedDamageModifierPercent } from "./combat-damage-modifiers";
 import { parseLootItem } from "./loot";
 import {
   advanceAsuraCritStackTurns,
@@ -24,6 +25,7 @@ import {
   rollSolarEyeProc,
   rollSpacetimeReversal,
   rollTruthDoubleCast,
+  MOUNTAIN_SET_BONUS,
 } from "./equipment-special-abilities";
 import {
   addCappedStack,
@@ -46,8 +48,8 @@ describe("legendary helmet abilities", () => {
     expect(
       getEquipmentSpecialAbility("永恆山脈巨盔", "傳說")?.effects
     ).toMatchObject({
-      physicalResistanceBelowHalfHealthPercent: 20,
-      magicResistanceBelowHalfHealthPercent: 20,
+      physicalResistanceBelowHalfHealthPercent: 10,
+      magicResistanceBelowHalfHealthPercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("鳳凰涅槃面具", "傳說")?.effects
@@ -285,8 +287,8 @@ describe("legendary legging abilities", () => {
       getEquipmentSpecialAbility("永恆山脈護腿", "傳說")?.effects
     ).toMatchObject({
       mountainDefenseBelowHalfHealthPercent: 20,
-      mountainPhysicalResistanceBelowHalfHealthPercent: 10,
-      mountainMagicResistanceBelowHalfHealthPercent: 10,
+      mountainPhysicalResistanceBelowHalfHealthPercent: 5,
+      mountainMagicResistanceBelowHalfHealthPercent: 5,
     });
     expect(
       getEquipmentSpecialAbility("疾風劍聖護腿", "傳說")?.effects
@@ -315,8 +317,8 @@ describe("legendary legging abilities", () => {
     const mountain = getEquipmentSpecialAbility("永恆山脈護腿", "傳說");
     expect(getActiveEquipmentSpecialEffects(mountain, 49, 100)).toMatchObject({
       defenseBonusPercent: 20,
-      physicalResistancePercent: 10,
-      magicResistancePercent: 10,
+      physicalResistancePercent: 5,
+      magicResistancePercent: 5,
     });
     expect(getActiveEquipmentSpecialEffects(mountain, 50, 100)).toMatchObject({
       defenseBonusPercent: 0,
@@ -388,6 +390,33 @@ describe("legendary legging abilities", () => {
 });
 
 describe("legendary two-piece set bonuses", () => {
+  it("keeps the mountain set below the 80% damage-reduction cap, even below half health", () => {
+    const helmet = getEquipmentSpecialAbility("永恆山脈巨盔", "傳說");
+    const leggings = getEquipmentSpecialAbility("永恆山脈護腿", "傳說");
+    const lowHealthHelmet = getActiveEquipmentSpecialEffects(helmet, 49, 100);
+    const lowHealthLeggings = getActiveEquipmentSpecialEffects(
+      leggings,
+      49,
+      100
+    );
+
+    expect(
+      capCombinedDamageModifierPercent([
+        MOUNTAIN_SET_BONUS.damageReductionPercent,
+        MOUNTAIN_SET_BONUS.resistancePercent,
+      ])
+    ).toBe(45);
+    expect(
+      capCombinedDamageModifierPercent([
+        MOUNTAIN_SET_BONUS.damageReductionPercent,
+        MOUNTAIN_SET_BONUS.resistancePercent,
+        lowHealthHelmet.physicalResistancePercent,
+        lowHealthLeggings.physicalResistancePercent,
+      ])
+    ).toBe(60);
+    expect(MOUNTAIN_SET_BONUS.healingPercentMaxHealth).toBe(1);
+  });
+
   it("activates only the five matching legendary helmet/chest and legging pairs", () => {
     expect(
       getActiveLegendaryEquipmentSetBonuses(

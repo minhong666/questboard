@@ -146,6 +146,7 @@ import {
   rollSolarEyeProc,
   rollSpacetimeReversal,
   rollTruthDoubleCast,
+  MOUNTAIN_SET_BONUS,
   type DivineShieldState,
 } from "../lib/equipment-special-abilities";
 import {
@@ -3717,7 +3718,7 @@ export default function Home() {
       active: activeLegendarySetBonuses.mountain,
       name: "永恆山脈套裝",
       description:
-        "受到傷害減少 35% · 物理／魔法抗性 +50% · 每回合恢復最大生命 2%",
+        `受到傷害減少 ${MOUNTAIN_SET_BONUS.damageReductionPercent}% · 物理／魔法抗性 +${MOUNTAIN_SET_BONUS.resistancePercent}% · 每回合恢復最大生命 ${MOUNTAIN_SET_BONUS.healingPercentMaxHealth}%`,
     },
     {
       active: activeLegendarySetBonuses.gale,
@@ -7977,7 +7978,14 @@ export default function Home() {
           )
         : 0;
     const mountainSetHealing = battleActiveLegendarySetBonuses.mountain
-      ? Math.max(1, Math.floor(battleAbilities.health * 0.02))
+      ? Math.max(
+          1,
+          Math.floor(
+            (battleAbilities.health *
+              MOUNTAIN_SET_BONUS.healingPercentMaxHealth) /
+              100
+          )
+        )
       : 0;
     const leviathanLowHealth = Boolean(
       amuletAbility?.id === "leviathan-heart" &&
@@ -8602,7 +8610,9 @@ export default function Home() {
       ? activeHelmetEffects.magicResistancePercent + fortressReductionPercent +
         activeChestEffects.magicResistancePercent +
         activeLeggingsEffects.magicResistancePercent +
-        (battleActiveLegendarySetBonuses.mountain ? 50 : 0) +
+        (battleActiveLegendarySetBonuses.mountain
+          ? MOUNTAIN_SET_BONUS.resistancePercent
+          : 0) +
         (leviathanLowHealth
           ? (amuletAbility?.effects.leviathanLowHealthResistancePercent ?? 20)
           : 0)
@@ -8610,7 +8620,9 @@ export default function Home() {
         fortressReductionPercent +
         activeChestEffects.physicalResistancePercent +
         activeLeggingsEffects.physicalResistancePercent +
-        (battleActiveLegendarySetBonuses.mountain ? 50 : 0) +
+        (battleActiveLegendarySetBonuses.mountain
+          ? MOUNTAIN_SET_BONUS.resistancePercent
+          : 0) +
         (leviathanLowHealth
           ? (amuletAbility?.effects.leviathanLowHealthResistancePercent ?? 20)
           : 0);
@@ -8664,7 +8676,9 @@ export default function Home() {
         : 0,
       stormChestSingleTargetDamageReductionPercent,
       ironGuardDamageReductionPercent,
-      battleActiveLegendarySetBonuses.mountain ? 35 : 0,
+      battleActiveLegendarySetBonuses.mountain
+        ? MOUNTAIN_SET_BONUS.damageReductionPercent
+        : 0,
     ]);
     const baseDamageReductionMultiplier =
       1 - incomingDamageReductionPercent / 100;
