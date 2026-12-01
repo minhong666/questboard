@@ -1094,7 +1094,11 @@ describe("Titan Bastion legendary passives", () => {
       [
         "鐵壁巨神·傳說護腿",
         "titan-bastion-leggings",
-        { titanLeggingsHealMaxHealthPercent: 3 },
+        {
+          titanLeggingsHealMaxHealthPercent: 3,
+          titanLeggingsDefenseBonusPercent: 10,
+          titanLeggingsImmuneToNegativeStatuses: true,
+        },
       ],
       [
         "鐵壁巨神·傳說徽記",

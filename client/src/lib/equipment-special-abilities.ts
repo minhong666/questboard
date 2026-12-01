@@ -313,6 +313,8 @@ export type EquipmentSpecialAbilityEffects = {
   titanChestShieldDurationTurns?: number;
   titanChestCooldownTurns?: number;
   titanLeggingsHealMaxHealthPercent?: number;
+  titanLeggingsDefenseBonusPercent?: number;
+  titanLeggingsImmuneToNegativeStatuses?: boolean;
   titanAmuletDefenseToAttackPercent?: number;
   titanAmuletDamageBonusHigherHealthPercent?: number;
   titanSwordProcChancePercent?: number;
@@ -954,7 +956,11 @@ const legendaryAbilities: Partial<
     name: "不動根基",
     description:
       "免疫所有負面與控制效果；每回合恢復最大生命值 3%，防禦力提高 10%。",
-    effects: { titanLeggingsHealMaxHealthPercent: 3 },
+    effects: {
+      titanLeggingsHealMaxHealthPercent: 3,
+      titanLeggingsDefenseBonusPercent: 10,
+      titanLeggingsImmuneToNegativeStatuses: true,
+    },
   },
   "titan-bastion-amulet": {
     id: "titan-bastion-amulet",

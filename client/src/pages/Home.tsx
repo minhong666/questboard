@@ -8582,7 +8582,7 @@ export default function Home() {
               ? (helmetAbility.effects
                   .azureDragonDefenseBonusAbove60HealthPercent ?? 10)
               : 0) +
-            (leggingsAbility?.id === "titan-bastion-leggings" ? 10 : 0) +
+            (leggingsAbility?.effects.titanLeggingsDefenseBonusPercent ?? 0) +
             mythicCalibrationStacks *
               (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10)) /
             100)
@@ -9100,7 +9100,7 @@ export default function Home() {
           )
         );
     const nextPlayerStatuses =
-      leggingsAbility?.id === "titan-bastion-leggings"
+      leggingsAbility?.effects.titanLeggingsImmuneToNegativeStatuses
         ? []
         : applyBattleStatusEffects(
             playerStatusTick.statuses,
@@ -15829,6 +15829,24 @@ export default function Home() {
                     </small>
                   </span>
                 )}
+                {(battle.stormSwordSoulGuaranteedCritsRemaining ?? 0) > 0 && (
+                  <span className="battle-effect battle-effect-buff">
+                    <strong>風暴涅槃</strong>
+                    <small>
+                      剩餘 {battle.stormSwordSoulGuaranteedCritsRemaining} 次攻擊必定暴擊
+                    </small>
+                  </span>
+                )}
+                {!battle.soulCombatant &&
+                  equippedHelmetAbility?.id === "azure-dragon-helmet" &&
+                  battle.playerHealth / Math.max(1, battleAbilities.health) > 0.6 && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>天穹龍威</strong>
+                      <small>
+                        攻擊 +{equippedHelmetAbility.effects.azureDragonAttackBonusAbove60HealthPercent ?? 10}% · 防禦 +{equippedHelmetAbility.effects.azureDragonDefenseBonusAbove60HealthPercent ?? 10}%
+                      </small>
+                    </span>
+                  )}
                 {(battle.astralSageShield ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>星界護盾</strong>
@@ -15863,15 +15881,51 @@ export default function Home() {
                         battle.leggingsPassiveState
                           ?.azureDragonNextAttackBonusDamage
                       }{" "}
-                      點傷害與 25% 暴擊率
+                      點傷害與暴擊率 +
+                      {equippedLeggingsAbility?.effects
+                        .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10}
+                      %
                     </small>
                   </span>
                 )}
+                {!battle.soulCombatant &&
+                  equippedLeggingsAbility?.id === "titan-bastion-leggings" && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>不動根基</strong>
+                      <small>免疫負面與控制效果</small>
+                      <small>
+                        每回合恢復最大生命 {equippedLeggingsAbility.effects.titanLeggingsHealMaxHealthPercent ?? 3}% · 防禦 +{equippedLeggingsAbility.effects.titanLeggingsDefenseBonusPercent ?? 10}%
+                      </small>
+                    </span>
+                  )}
+                {!battle.soulCombatant &&
+                  equippedAmuletAbility?.id === "titan-bastion-amulet" && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>巨獸獵殺</strong>
+                      <small>
+                        總防禦的 {equippedAmuletAbility.effects.titanAmuletDefenseToAttackPercent ?? 10}% 轉為力量與智力
+                      </small>
+                      {(battle.groupMembers?.find(
+                        member => member.id === battle.targetMonsterMemberId
+                      )?.health ?? battle.monsterHealth) /
+                        Math.max(
+                          1,
+                          battle.groupMembers?.find(
+                            member => member.id === battle.targetMonsterMemberId
+                          )?.maxHealth ?? battle.monsterSnapshot.health
+                        ) >
+                        battle.playerHealth / Math.max(1, battleAbilities.health) && (
+                        <small>
+                          攻擊生命比例較高的敵人時傷害 +{equippedAmuletAbility.effects.titanAmuletDamageBonusHigherHealthPercent ?? 10}%
+                        </small>
+                      )}
+                    </span>
+                  )}
                 {(battle.titanBastionState?.helmetShield ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>山脈硬化</strong>
                     <small>
-                      臨時護甲 {battle.titanBastionState?.helmetShield} 點 ·
+                      護盾 {battle.titanBastionState?.helmetShield} 點 ·
                       剩餘
                       {battle.titanBastionState?.helmetShieldTurnsRemaining ??
                         0}{" "}
@@ -15948,8 +16002,16 @@ export default function Home() {
                 )}
                 {(battle.stormSwordSoulChestStacks ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
-                    <strong>風暴胸甲蓄勢</strong>
-                    <small>{battle.stormSwordSoulChestStacks}/5 層</small>
+                    <strong>疾風氣勁</strong>
+                    <small>
+                      閃避率 +{(battle.stormSwordSoulChestStacks ?? 0) * (equippedChestAbility?.effects.stormChestDodgePercentPerStack ?? 3)}% · {battle.stormSwordSoulChestStacks}/{equippedChestAbility?.effects.stormChestMaxStacks ?? 5} 層
+                    </small>
+                    {(battle.stormSwordSoulChestStacks ?? 0) >=
+                      (equippedChestAbility?.effects.stormChestMaxStacks ?? 5) && (
+                      <small>
+                        承受單體傷害 -{equippedChestAbility?.effects.stormChestSingleTargetDamageReductionAtMaxStacks ?? 15}%
+                      </small>
+                    )}
                   </span>
                 )}
                 {(battle.stormSwordSoulAmuletStacks ?? []).some(
@@ -15958,17 +16020,10 @@ export default function Home() {
                   <span className="battle-effect battle-effect-buff">
                     <strong>風暴徽記充能</strong>
                     <small>
-                      {
-                        (battle.stormSwordSoulAmuletStacks ?? []).filter(
-                          turns => turns > 0
-                        ).length
-                      }
-                      /3 層 · 剩餘
-                      {Math.max(
-                        0,
-                        ...(battle.stormSwordSoulAmuletStacks ?? [])
-                      )}{" "}
-                      回合
+                      攻擊 +{(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).length * (equippedAmuletAbility?.effects.stormAmuletAttackBonusPercent ?? 8)}%
+                    </small>
+                    <small>
+                      {(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).length}/{equippedAmuletAbility?.effects.stormAmuletMaxStacks ?? 3} 層 · 各層剩餘 {(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).join("、")} 回合
                     </small>
                   </span>
                 )}
@@ -16052,6 +16107,12 @@ export default function Home() {
                   </span>
                 )}
                 {!temporaryBattleBuff &&
+                  (battle.stormSwordSoulGuaranteedCritsRemaining ?? 0) === 0 &&
+                  (battle.soulCombatant ||
+                    (equippedLeggingsAbility?.id !== "titan-bastion-leggings" &&
+                      equippedAmuletAbility?.id !== "titan-bastion-amulet" &&
+                      !(equippedHelmetAbility?.id === "azure-dragon-helmet" &&
+                        battle.playerHealth / Math.max(1, battleAbilities.health) > 0.6))) &&
                   !(battle.astralSageShield ?? 0) &&
                   !(battle.dawnWardenShield ?? 0) &&
                   !(battle.azureDragonShield ?? 0) &&
