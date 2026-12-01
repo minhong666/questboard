@@ -3,6 +3,7 @@ import { RPG_EQUIPMENT_TEMPLATES } from "./equipment-database";
 import { parseLootItem } from "./loot";
 import {
   advanceAsuraCritStackTurns,
+  calculateAzureDragonAmuletBaseDamage,
   getLeviathanHealing,
   getStarCoreShieldGain,
   getActiveLegendaryEquipmentSetBonuses,
@@ -15,6 +16,8 @@ import {
   resolveDodgeCounterState,
   resolveGaleStackCount,
   resolveLethalProtection,
+  resolveNonStackingShield,
+  restoreStormPhoenixHealth,
   resolveShadowmoonLethalEvasion,
   resolveStarCoreShieldDamage,
   rollMedusaEyeProc,
@@ -1060,13 +1063,21 @@ describe("astral sage set energy", () => {
 });
 
 describe("Titan Bastion legendary passives", () => {
+  it("uses the requested defense-shield and mixed-stat damage calculations", () => {
+    expect(resolveNonStackingShield(80, 12, true)).toBe(12);
+    expect(resolveNonStackingShield(80, 12, false)).toBe(80);
+    expect(calculateAzureDragonAmuletBaseDamage(100, 60)).toBe(240);
+    expect(restoreStormPhoenixHealth(5, 200, 20, true)).toBe(45);
+    expect(restoreStormPhoenixHealth(5, 200, 20, false)).toBe(5);
+  });
+
   it("configures the requested armor and amulet values", () => {
     const cases = [
       [
         "鐵壁巨神·傳說盔",
         "titan-bastion-helmet",
         {
-          titanHelmetShieldFromDamagePercent: 12,
+          titanHelmetShieldFromDamagePercent: 5,
           titanHelmetShieldDurationTurns: 3,
         },
       ],
@@ -1075,7 +1086,7 @@ describe("Titan Bastion legendary passives", () => {
         "titan-bastion-chest",
         {
           titanChestHitsToTrigger: 4,
-          titanChestShieldDefenseMultiplier: 300,
+          titanChestShieldDefenseMultiplier: 100,
           titanChestShieldDurationTurns: 2,
           titanChestCooldownTurns: 5,
         },
@@ -1083,14 +1094,14 @@ describe("Titan Bastion legendary passives", () => {
       [
         "鐵壁巨神·傳說護腿",
         "titan-bastion-leggings",
-        { titanLeggingsHealMaxHealthPercent: 5 },
+        { titanLeggingsHealMaxHealthPercent: 3 },
       ],
       [
         "鐵壁巨神·傳說徽記",
         "titan-bastion-amulet",
         {
-          titanAmuletDefenseToAttackPercent: 15,
-          titanAmuletDamageBonusHigherHealthPercent: 18,
+          titanAmuletDefenseToAttackPercent: 10,
+          titanAmuletDamageBonusHigherHealthPercent: 10,
         },
       ],
     ] as const;
@@ -1112,8 +1123,9 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說劍武器",
         "titan-bastion-sword",
         {
-          titanSwordTrueDamageDefensePercent: 80,
-          titanSwordStunChanceOnCriticalPercent: 30,
+          titanSwordProcChancePercent: 50,
+          titanSwordTrueDamageDefensePercent: 60,
+          titanSwordStunChanceOnCriticalPercent: 20,
           titanSwordStunDurationTurns: 1,
         },
       ],
@@ -1122,7 +1134,7 @@ describe("Titan Bastion legendary passives", () => {
         "titan-bastion-dagger",
         {
           titanDaggerCounterChancePercent: 25,
-          titanDaggerCounterDamageDefensePercent: 200,
+          titanDaggerCounterDamageDefensePercent: 100,
           titanDaggerDefenseReductionPercent: 15,
           titanDaggerEffectDurationTurns: 2,
         },
@@ -1131,7 +1143,8 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說弓武器",
         "titan-bastion-bow",
         {
-          titanBowDamageBonusDefensePercent: 100,
+          titanBowProcChancePercent: 30,
+          titanBowDamageBonusDefensePercent: 80,
           titanBowEnemyDamageReductionPercent: 12,
           titanBowEffectDurationTurns: 2,
         },
@@ -1140,8 +1153,8 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說法杖武器",
         "titan-bastion-staff",
         {
-          titanStaffShieldDefensePercent: 150,
-          titanStaffAoeDamagePercentDefenseAndIntelligence: 50,
+          titanStaffShieldDefensePercent: 15,
+          titanStaffAoeDamagePercentDefenseAndIntelligence: 25,
           titanStaffEffectDurationTurns: 2,
         },
       ],
@@ -1156,6 +1169,44 @@ describe("Titan Bastion legendary passives", () => {
         getEquipmentSpecialAbility(name.replace("武器", ""), "傳說")?.id
       ).toBe(abilityId);
     }
+  });
+
+  it("configures requested Storm Soul and Azure Dragon legendary passive values", () => {
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說劍武器", "傳說")?.effects).toMatchObject({
+      stormSwordProcChancePercent: 30,
+      stormSwordAoeDamagePercentStrength: 60,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說短刀武器", "傳說")?.effects).toMatchObject({
+      stormDaggerProcChancePercent: 30,
+      stormDaggerTrueDamagePercentAttack: 50,
+      stormDaggerCriticalDamageTakenBonusPercent: 20,
+      stormDaggerDurationTurns: 2,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說法杖武器", "傳說")?.effects).toMatchObject({
+      stormStaffProcChancePercent: 30,
+      stormStaffChainDamagePercentSkill: 50,
+      stormStaffMaxAdditionalBounces: 2,
+      stormStaffSingleTargetExplosionPercentIntelligence: 60,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說盔", "傳說")?.effects).toMatchObject({
+      stormHelmetHealPercent: 20,
+      stormHelmetGuaranteedCritAttacks: 3,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說徽記", "傳說")?.effects).toMatchObject({
+      stormAmuletProcChancePercent: 25,
+      stormAmuletAttackBonusPercent: 8,
+      stormAmuletMaxStacks: 3,
+      stormAmuletDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("蒼龍天命·傳說護腿", "傳說")?.effects).toMatchObject({
+      azureDragonLeggingsCritRateBonusOnDodgePercent: 10,
+      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 30,
+    });
+    expect(getEquipmentSpecialAbility("蒼龍天命·傳說徽記", "傳說")?.effects).toMatchObject({
+      azureDragonAmuletDamageStatMultiplier: 1.5,
+      azureDragonAmuletHealChancePercent: 25,
+      azureDragonAmuletHealMaxHealthPercent: 3,
+    });
   });
 
   it("assigns the requested unique passives to all six mythic chest armors", () => {

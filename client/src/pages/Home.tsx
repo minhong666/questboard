@@ -125,6 +125,7 @@ import {
   parseDiscoveredEquipmentNames,
 } from "../lib/equipment-codex";
 import {
+  calculateAzureDragonAmuletBaseDamage,
   advanceAsuraCritStackTurns,
   getActiveLegendaryEquipmentSetBonuses,
   getActiveEquipmentSpecialEffects,
@@ -138,6 +139,8 @@ import {
   resolveGaleStackCount,
   resolveAstralLeggingsSkillEffect,
   resolveLethalProtection,
+  resolveNonStackingShield,
+  restoreStormPhoenixHealth,
   resolveShadowmoonLethalEvasion,
   rollMedusaEyeProc,
   rollSolarEyeProc,
@@ -3734,17 +3737,6 @@ export default function Home() {
     state.abilities.strength +
     classDefinition.bonuses.strength +
     equipmentBonuses.abilities.strength;
-  const azureDragonConversionPercent =
-    equippedAmuletAbility?.id === "azure-dragon-amulet"
-      ? (equippedAmuletAbility.effects.azureDragonAmuletConversionPercent ??
-          20) / 100
-      : 0;
-  const azureDragonConvertedStrength = Math.floor(
-    intelligenceBeforeLegendarySet * azureDragonConversionPercent
-  );
-  const azureDragonConvertedIntelligence = Math.floor(
-    strengthBeforeLegendarySet * azureDragonConversionPercent
-  );
   const titanBastionConvertedDefense =
     equippedAmuletAbility?.id === "titan-bastion-amulet"
       ? Math.floor(
@@ -3760,7 +3752,7 @@ export default function Home() {
                 )
               : 0)) *
             ((equippedAmuletAbility.effects.titanAmuletDefenseToAttackPercent ??
-              15) /
+              10) /
               100)
         )
       : 0;
@@ -3778,18 +3770,18 @@ export default function Home() {
       achievementStatBonus.strength +
       classDefinition.bonuses.strength +
       equipmentBonuses.abilities.strength +
-      titanBastionConvertedDefense +
-      azureDragonConvertedStrength,
-    defense:
-      state.abilities.defense +
-      achievementStatBonus.defense +
-      classDefinition.bonuses.defense +
-      equipmentBonuses.abilities.defense,
+      titanBastionConvertedDefense,
+    defense: Math.round(
+      (state.abilities.defense +
+        achievementStatBonus.defense +
+        classDefinition.bonuses.defense +
+        equipmentBonuses.abilities.defense) *
+        (equippedLeggingsAbility?.id === "titan-bastion-leggings" ? 1.1 : 1)
+    ),
     intelligence:
       intelligenceBeforeLegendarySet +
       achievementStatBonus.intelligence +
-      titanBastionConvertedDefense +
-      azureDragonConvertedIntelligence,
+      titanBastionConvertedDefense,
   };
   const archerTalentBonuses = getArcherTalentBonuses(
     state.archerDodgeFailStacks
@@ -4319,7 +4311,15 @@ export default function Home() {
     activeBattleMonster ?? dailyMonsters[0] ?? allAvailableMonsters[0] ?? null;
   const getSkillDamagePreview = (skill: (typeof allSpecialSkills)[number]) => {
     if (skill.effectType !== "damage" || !skillPreviewMonster) return null;
-    const rawPlayerDamage = getAttackDamage(battleAbilities, battleJobClass);
+    const rawPlayerDamage =
+      equippedAmuletAbility?.id === "azure-dragon-amulet"
+        ? calculateAzureDragonAmuletBaseDamage(
+            battleAbilities.strength,
+            battleAbilities.intelligence,
+            equippedAmuletAbility.effects.azureDragonAmuletDamageStatMultiplier ??
+              1.5
+          )
+        : getAttackDamage(battleAbilities, battleJobClass);
     const basePlayerDamage = battleIsArcher
       ? applyArcherAttackBonus(rawPlayerDamage, battleArcherDodgeFailStacks)
       : rawPlayerDamage;
@@ -5846,10 +5846,7 @@ export default function Home() {
     };
     const titanBastionInvincibleAtStart =
       titanBastionState.setInvincibilityTurnsRemaining > 0;
-    const titanBastionTotalDefense = Math.round(
-      battleAbilities.defense *
-        (leggingsAbility?.id === "titan-bastion-leggings" ? 1.1 : 1)
-    );
+    const titanBastionTotalDefense = battleAbilities.defense;
     const titanBastionStaffCast = Boolean(
       weaponAbility?.id === "titan-bastion-staff" &&
         selectedSkill &&
@@ -6080,7 +6077,7 @@ export default function Home() {
     const titanStaffShieldGain = titanBastionStaffCast
       ? Math.floor(
           titanBastionTotalDefense *
-            ((weaponAbility?.effects.titanStaffShieldDefensePercent ?? 150) /
+            ((weaponAbility?.effects.titanStaffShieldDefensePercent ?? 15) /
               100)
         )
       : 0;
@@ -6309,7 +6306,7 @@ export default function Home() {
         (leggingsAbility?.id === "azure-dragon-leggings" &&
         leggingsPassiveState.azureDragonNextAttackBonusDamage > 0
           ? (leggingsAbility.effects
-              .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 25)
+              .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10)
           : 0) +
         pendingAttackCritRateBonusPercent +
         pendingSkillCritRateBonusPercent
@@ -6409,7 +6406,14 @@ export default function Home() {
             battleAstralSageTwoPieceActive &&
             astralEnergyStacksForAction > 0)) &&
           Math.random() < effectiveCritRate / 100));
-    const rawPlayerDamage = getAttackDamage(battleAbilities, battleJobClass);
+    const rawPlayerDamage =
+      amuletAbility?.id === "azure-dragon-amulet"
+        ? calculateAzureDragonAmuletBaseDamage(
+            battleAbilities.strength,
+            battleAbilities.intelligence,
+            amuletAbility.effects.azureDragonAmuletDamageStatMultiplier ?? 1.5
+          )
+        : getAttackDamage(battleAbilities, battleJobClass);
     const basePlayerDamage = battleIsArcher
       ? applyArcherAttackBonus(rawPlayerDamage, battleArcherDodgeFailStacks)
       : rawPlayerDamage;
@@ -6513,6 +6517,12 @@ export default function Home() {
       (damageType === "魔法" && (battle.shopElixirIds ?? []).includes("spell-elixir"))
         ? 10
         : 0;
+    const titanBowTriggered = Boolean(
+      weaponAbility?.id === "titan-bastion-bow" &&
+        isDamageAction &&
+        !monsterDodges &&
+        rollPercentChance(weaponAbility.effects.titanBowProcChancePercent ?? 30)
+    );
     const buffedPlayerDamage = Math.round(
       (damageBeforeDefense +
         (damageType === "魔法" && weaponAbility?.id === "astral-sage-sword"
@@ -6521,9 +6531,9 @@ export default function Home() {
               30) /
               100)
           : 0) +
-        (weaponAbility?.id === "titan-bastion-bow"
+        (titanBowTriggered
           ? titanBastionTotalDefense *
-            ((weaponAbility.effects.titanBowDamageBonusDefensePercent ?? 100) /
+            ((weaponAbility?.effects.titanBowDamageBonusDefensePercent ?? 80) /
               100)
           : 0)) *
         getCappedDamageBonusMultiplier([
@@ -6698,7 +6708,6 @@ export default function Home() {
         : 0;
     const azureDragonLeggingsBonusRawDamage =
       isDamageAction &&
-      damageType === "物理" &&
       leggingsAbility?.id === "azure-dragon-leggings"
         ? leggingsPassiveState.azureDragonNextAttackBonusDamage
         : 0;
@@ -6821,14 +6830,21 @@ export default function Home() {
             )
           )
         : 0;
+    const titanSwordTriggered = Boolean(
+      weaponAbility?.id === "titan-bastion-sword" &&
+        baseRawDamageDealt > 0 &&
+        rollPercentChance(
+          weaponAbility.effects.titanSwordProcChancePercent ?? 50
+        )
+    );
     const titanSwordTrueDamage =
-      weaponAbility?.id === "titan-bastion-sword" && baseRawDamageDealt > 0
+      titanSwordTriggered
         ? Math.max(
             1,
             Math.round(
               titanBastionTotalDefense *
-                ((weaponAbility.effects.titanSwordTrueDamageDefensePercent ??
-                  80) /
+                ((weaponAbility?.effects.titanSwordTrueDamageDefensePercent ??
+                  60) /
                   100) *
                 getCappedDamageBonusMultiplier([
                   battleEquipmentBonuses.combat.damageBonusPercent ?? 0,
@@ -6841,7 +6857,7 @@ export default function Home() {
         criticalHit &&
         baseRawDamageDealt > 0 &&
         rollPercentChance(
-          weaponAbility.effects.stormDaggerProcChancePercent ?? 35
+          weaponAbility.effects.stormDaggerProcChancePercent ?? 30
         )
     );
     const stormDaggerTrueDamage = stormDaggerExtraHitTriggered
@@ -6850,7 +6866,7 @@ export default function Home() {
           Math.round(
             buffedPlayerDamage *
               ((weaponAbility?.effects.stormDaggerTrueDamagePercentAttack ??
-                80) /
+                50) /
                 100)
           )
         )
@@ -6888,7 +6904,7 @@ export default function Home() {
         criticalHit &&
         weaponHitLanded &&
         rollPercentChance(
-          weaponAbility.effects.titanSwordStunChanceOnCriticalPercent ?? 30
+          weaponAbility.effects.titanSwordStunChanceOnCriticalPercent ?? 20
         )
     );
     const stormSwordAoeTriggered = Boolean(
@@ -7428,15 +7444,15 @@ export default function Home() {
         damagePerTurn: 0,
       });
     }
-    if (weaponAbility?.id === "titan-bastion-bow" && weaponHitLanded) {
+    if (titanBowTriggered && weaponHitLanded) {
       weaponStatusEffects.push({
         kind: "虛弱",
         element: "雷電",
         chance: 1,
-        durationTurns: weaponAbility.effects.titanBowEffectDurationTurns ?? 2,
+        durationTurns: weaponAbility?.effects.titanBowEffectDurationTurns ?? 2,
         damagePerTurn: 0,
         outgoingDamageReductionPercent:
-          weaponAbility.effects.titanBowEnemyDamageReductionPercent ?? 12,
+          weaponAbility?.effects.titanBowEnemyDamageReductionPercent ?? 12,
       });
     }
     if (stormBowTrueAoeTriggered) {
@@ -7619,7 +7635,7 @@ export default function Home() {
               ? Math.round(
                   battleAbilities.strength *
                     ((weaponAbility?.effects
-                      .stormSwordAoeDamagePercentStrength ?? 80) /
+                      .stormSwordAoeDamagePercentStrength ?? 60) /
                       100)
                 )
               : stormStaffChainTriggered
@@ -7707,7 +7723,7 @@ export default function Home() {
       ? Math.round(
           (titanBastionTotalDefense + battleAbilities.intelligence) *
             ((weaponAbility?.effects
-              .titanStaffAoeDamagePercentDefenseAndIntelligence ?? 50) /
+              .titanStaffAoeDamagePercentDefenseAndIntelligence ?? 25) /
               100)
         )
       : 0;
@@ -7795,7 +7811,7 @@ export default function Home() {
         Math.round(
           battleAbilities.intelligence *
             ((weaponAbility?.effects
-              .stormStaffSingleTargetExplosionPercentIntelligence ?? 100) /
+              .stormStaffSingleTargetExplosionPercentIntelligence ?? 60) /
               100) *
             (1 - resistance / 100)
         )
@@ -7956,7 +7972,7 @@ export default function Home() {
         ? Math.floor(
             battleAbilities.health *
               ((leggingsAbility.effects.titanLeggingsHealMaxHealthPercent ??
-                5) /
+                3) /
                 100)
           )
         : 0;
@@ -7989,7 +8005,7 @@ export default function Home() {
       amuletAbility?.id === "azure-dragon-amulet" &&
         (Boolean(selectedSkill) || criticalHit) &&
         rollPercentChance(
-          amuletAbility.effects.azureDragonAmuletHealChancePercent ?? 35
+          amuletAbility.effects.azureDragonAmuletHealChancePercent ?? 25
         )
     );
     const azureDragonAmuletHealing = azureDragonAmuletTriggered
@@ -8340,7 +8356,10 @@ export default function Home() {
         monsterSkillCooldown: battle.monsterSkillCooldown,
         activeBuff: nextActiveBuff,
         activeBuffs: nextActiveBuffLayers,
-        actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+        actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
         turn: battle.turn + 1,
         logs: [
           ...logs,
@@ -8813,17 +8832,18 @@ export default function Home() {
       : Math.max(0, titanBastionState.helmetShieldTurnsRemaining - 1);
     const titanHelmetShieldAfterTurn =
       titanHelmetShieldTurnsRemainingAfterTurn > 0
-        ? (shadowmoonEvasion.triggered
-            ? titanHelmetShieldAfterStatus
-            : titanHelmetIncomingShieldResolution.shieldRemaining) +
-          (titanHelmetShieldTriggered
-            ? Math.floor(
-                incomingDamageTaken *
-                  ((helmetAbility?.effects.titanHelmetShieldFromDamagePercent ??
-                    12) /
-                    100)
-              )
-            : 0)
+        ? resolveNonStackingShield(
+            shadowmoonEvasion.triggered
+              ? titanHelmetShieldAfterStatus
+              : titanHelmetIncomingShieldResolution.shieldRemaining,
+            Math.floor(
+              incomingDamageTaken *
+                ((helmetAbility?.effects.titanHelmetShieldFromDamagePercent ??
+                  5) /
+                  100)
+            ),
+            titanHelmetShieldTriggered
+          )
         : 0;
     const titanGuardianHitCountAfterHit =
       incomingDamageTaken > 0
@@ -8856,7 +8876,7 @@ export default function Home() {
             ? Math.floor(
                 titanBastionTotalDefense *
                   ((chestAbility?.effects.titanChestShieldDefenseMultiplier ??
-                    300) /
+                    100) /
                     100)
               )
             : 0)
@@ -9148,10 +9168,10 @@ export default function Home() {
             (battleAbilities.strength + battleAbilities.intelligence) *
               ((leggingsAbility?.effects
                 .azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence ??
-                50) /
+                30) /
                 100)
           )
-        : isDamageAction && damageType === "物理"
+        : isDamageAction
           ? 0
           : leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage,
     };
@@ -9465,6 +9485,18 @@ export default function Home() {
       Boolean(battle.lethalProtectionUsed)
     );
     const lethalProtectionTriggered = lethalProtection.triggered;
+    const stormPhoenixLethalProtectionTriggered = Boolean(
+      lethalProtectionTriggered && helmetAbility?.id === "storm-sword-soul-helmet"
+    );
+    const stormPhoenixHealing = stormPhoenixLethalProtectionTriggered
+      ? Math.floor(
+          battleAbilities.health *
+            ((helmetAbility?.effects.stormHelmetHealPercent ?? 20) / 100)
+        )
+      : 0;
+    const stormPhoenixCritsAfterTurn = stormPhoenixLethalProtectionTriggered
+      ? (helmetAbility?.effects.stormHelmetGuaranteedCritAttacks ?? 3)
+      : stormPhoenixCritsAfterPlayerAction;
     const genesisChestReviveTriggered = Boolean(
       chestAbility?.id === "genesis-immortal-chest" && !battle.genesisChestReviveUsed &&
       !lethalProtectionTriggered && !titanSetLethalProtectionTriggered && healedPlayerHealth > 0 && damageTaken > 0 &&
@@ -9491,7 +9523,12 @@ export default function Home() {
       ? Math.floor(battleAbilities.health * ((chestAbility?.effects.genesisBodyHealPercent ?? 20) / 100))
       : Math.min(
           battleAbilities.health,
-          (timeReversalTriggered ? healedPlayerHealth : lethalProtection.health) + shadowmoonDodgeHealing
+          restoreStormPhoenixHealth(
+            timeReversalTriggered ? healedPlayerHealth : lethalProtection.health,
+            battleAbilities.health,
+            helmetAbility?.effects.stormHelmetHealPercent ?? 20,
+            stormPhoenixLethalProtectionTriggered
+          ) + shadowmoonDodgeHealing
         );
     const nextAttackLifestealPercent = lethalProtectionTriggered
       ? lethalProtection.nextAttackLifestealPercent
@@ -9600,7 +9637,7 @@ export default function Home() {
         : []),
       ...(azureDragonLeggingsEvasionTriggered
         ? [
-            `【${leggingsAbility?.name}】影月龍行觸發：下一擊暴擊率 +${leggingsAbility?.effects.azureDragonLeggingsCritRateBonusOnDodgePercent ?? 25}%，追加 ${leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage} 點傷害。`,
+            `【${leggingsAbility?.name}】影月龍行觸發：下一擊暴擊率 +${leggingsAbility?.effects.azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10}%，追加 ${leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage} 點傷害。`,
           ]
         : []),
       ...(moonStalkerCounterTriggered
@@ -9687,7 +9724,9 @@ export default function Home() {
           ]
         : []),
       lethalProtectionTriggered
-        ? `致命傷害被【${helmetAbility?.name}】抵銷！下一次成功攻擊將獲得 ${nextAttackLifestealPercent}% 吸血。`
+        ? stormPhoenixLethalProtectionTriggered
+          ? `【${helmetAbility?.name}】涅槃觸發：免疫致命傷害，恢復 ${stormPhoenixHealing} 生命；接下來 3 次攻擊必定暴擊。`
+          : `致命傷害被【${helmetAbility?.name}】抵銷！下一次成功攻擊將獲得 ${nextAttackLifestealPercent}% 吸血。`
         : statusTick.frozen
           ? `${monster.name}被${statusTick.controlLabel ?? "控制"}，無法反擊！`
           : playerEvaded
@@ -9790,7 +9829,10 @@ export default function Home() {
           monsterSkillCooldown: nextMonsterSkillCooldown,
           activeBuff: nextActiveBuff,
           activeBuffs: nextActiveBuffLayers,
-          actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+          actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
           turn: battle.turn + 1,
           logs: [
             ...nextLogs,
@@ -9896,7 +9938,10 @@ export default function Home() {
         monsterSkillCooldown: nextMonsterSkillCooldown,
         activeBuff: nextActiveBuff,
         activeBuffs: nextActiveBuffLayers,
-        actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+        actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
         turn: battle.turn + 1,
         logs: [
           ...nextLogs,
@@ -9998,7 +10043,7 @@ export default function Home() {
       mythicHelmetFrenzyStacks: mythicFrenzyStacks,
       mythicHelmetAweTurnsRemaining: titanAweTurnsRemaining,
       stormSwordSoulGuaranteedCritsRemaining:
-        stormPhoenixCritsAfterPlayerAction,
+        stormPhoenixCritsAfterTurn,
       stormSwordSoulChestStacks: stormSwordSoulChestStacksAfterAction,
       stormSwordSoulAmuletStacks: stormSwordSoulAmuletStacksAfterAction,
       stormSwordSoulSetStacks: stormSwordSoulSetStacksAfterAction,
@@ -10029,9 +10074,11 @@ export default function Home() {
       activeBuff: nextActiveBuff,
       activeBuffs: nextActiveBuffLayers,
       actionLockTurns:
-        selectedSkill?.name === "終焉狙殺"
-          ? 1
-          : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+        leggingsAbility?.id === "titan-bastion-leggings"
+          ? 0
+          : selectedSkill?.name === "終焉狙殺"
+            ? 1
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
       turn: battle.turn + 1,
       logs: nextLogs,
       damageDealt:

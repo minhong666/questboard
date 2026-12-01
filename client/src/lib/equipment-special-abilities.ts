@@ -315,6 +315,7 @@ export type EquipmentSpecialAbilityEffects = {
   titanLeggingsHealMaxHealthPercent?: number;
   titanAmuletDefenseToAttackPercent?: number;
   titanAmuletDamageBonusHigherHealthPercent?: number;
+  titanSwordProcChancePercent?: number;
   titanSwordTrueDamageDefensePercent?: number;
   titanSwordStunChanceOnCriticalPercent?: number;
   titanSwordStunDurationTurns?: number;
@@ -322,6 +323,7 @@ export type EquipmentSpecialAbilityEffects = {
   titanDaggerCounterDamageDefensePercent?: number;
   titanDaggerDefenseReductionPercent?: number;
   titanDaggerEffectDurationTurns?: number;
+  titanBowProcChancePercent?: number;
   titanBowDamageBonusDefensePercent?: number;
   titanBowEnemyDamageReductionPercent?: number;
   titanBowEffectDurationTurns?: number;
@@ -364,7 +366,7 @@ export type EquipmentSpecialAbilityEffects = {
   azureDragonChestDurationTurns?: number;
   azureDragonLeggingsCritRateBonusOnDodgePercent?: number;
   azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence?: number;
-  azureDragonAmuletConversionPercent?: number;
+  azureDragonAmuletDamageStatMultiplier?: number;
   azureDragonAmuletHealChancePercent?: number;
   azureDragonAmuletHealMaxHealthPercent?: number;
   azureDragonBowProcChancePercent?: number;
@@ -929,9 +931,9 @@ const legendaryAbilities: Partial<
   "titan-bastion-helmet": {
     id: "titan-bastion-helmet",
     name: "山脈硬化",
-    description: "受到傷害時，將該次傷害的 12% 轉化為護盾，持續 3 回合。",
+    description: "受到傷害時，將該次傷害的 5% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
     effects: {
-      titanHelmetShieldFromDamagePercent: 12,
+      titanHelmetShieldFromDamagePercent: 5,
       titanHelmetShieldDurationTurns: 3,
     },
   },
@@ -939,10 +941,10 @@ const legendaryAbilities: Partial<
     id: "titan-bastion-chest",
     name: "巨神守護",
     description:
-      "每受擊 4 次，獲得總防禦力 300% 的護盾，持續 2 回合；冷卻 5 回合。",
+      "每受擊 4 次，獲得總防禦力 100% 的護盾，持續 2 回合；冷卻 5 回合。",
     effects: {
       titanChestHitsToTrigger: 4,
-      titanChestShieldDefenseMultiplier: 300,
+      titanChestShieldDefenseMultiplier: 100,
       titanChestShieldDurationTurns: 2,
       titanChestCooldownTurns: 5,
     },
@@ -951,17 +953,17 @@ const legendaryAbilities: Partial<
     id: "titan-bastion-leggings",
     name: "不動根基",
     description:
-      "免疫所有負面與控制效果；每回合恢復最大生命值 5%，防禦力提高 10%。",
-    effects: { titanLeggingsHealMaxHealthPercent: 5 },
+      "免疫所有負面與控制效果；每回合恢復最大生命值 3%，防禦力提高 10%。",
+    effects: { titanLeggingsHealMaxHealthPercent: 3 },
   },
   "titan-bastion-amulet": {
     id: "titan-bastion-amulet",
     name: "巨獸獵殺",
     description:
-      "將總防禦力的 15% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 18%。",
+      "將總防禦力的 10% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 10%。",
     effects: {
-      titanAmuletDefenseToAttackPercent: 15,
-      titanAmuletDamageBonusHigherHealthPercent: 18,
+      titanAmuletDefenseToAttackPercent: 10,
+      titanAmuletDamageBonusHigherHealthPercent: 10,
     },
   },
   "storm-sword-soul-helmet": {
@@ -1001,11 +1003,11 @@ const legendaryAbilities: Partial<
     id: "storm-sword-soul-amulet",
     name: "時空雷印",
     description:
-      "每次暴擊有 25% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +10% 增益（最多 3 層，持續 3 回合）。",
+      "每次暴擊有 25% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +8% 增益（最多 3 層，持續 3 回合）。",
     effects: {
       stormAmuletProcChancePercent: 25,
       stormAmuletCooldownReductionTurns: 1,
-      stormAmuletAttackBonusPercent: 10,
+      stormAmuletAttackBonusPercent: 8,
       stormAmuletMaxStacks: 3,
       stormAmuletDurationTurns: 3,
     },
@@ -1069,20 +1071,20 @@ const legendaryAbilities: Partial<
     id: "azure-dragon-leggings",
     name: "影月龍行",
     description:
-      "成功閃避後，下一次攻擊暴擊率 +25%，並額外造成自身力量與智力總和 50% 的傷害。",
+      "成功閃避後，下一次攻擊暴擊率 +10%，並額外造成自身力量與智力總和 30% 的傷害。",
     effects: {
-      azureDragonLeggingsCritRateBonusOnDodgePercent: 25,
-      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 50,
+      azureDragonLeggingsCritRateBonusOnDodgePercent: 10,
+      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 30,
     },
   },
   "azure-dragon-amulet": {
     id: "azure-dragon-amulet",
     name: "星核龍脈",
     description:
-      "力量的 20% 轉化為智力、智力的 20% 轉化為力量；每施放技能或觸發暴擊時有 35% 機率恢復最大生命值 3%。",
+      "傷害計算改為（力量 + 智力）× 3/2；每施放技能或觸發暴擊時有 25% 機率恢復最大生命值 3%。",
     effects: {
-      azureDragonAmuletConversionPercent: 20,
-      azureDragonAmuletHealChancePercent: 35,
+      azureDragonAmuletDamageStatMultiplier: 1.5,
+      azureDragonAmuletHealChancePercent: 25,
       azureDragonAmuletHealMaxHealthPercent: 3,
     },
   },
@@ -1539,6 +1541,37 @@ export function resolveDivineShieldDamage(
       used: state.used || trigger,
     },
   };
+}
+
+
+export function resolveNonStackingShield(
+  currentShield: number,
+  generatedShield: number,
+  triggered: boolean
+): number {
+  return Math.max(0, Math.floor(triggered ? generatedShield : currentShield));
+}
+
+export function calculateAzureDragonAmuletBaseDamage(
+  strength: number,
+  intelligence: number,
+  multiplier = 1.5
+): number {
+  return Math.max(0, Math.floor((strength + intelligence) * multiplier));
+}
+
+export function restoreStormPhoenixHealth(
+  currentHealth: number,
+  maximumHealth: number,
+  healPercent: number,
+  triggered: boolean
+): number {
+  return triggered
+    ? Math.min(
+        maximumHealth,
+        Math.max(0, currentHealth) + Math.floor(maximumHealth * (healPercent / 100))
+      )
+    : currentHealth;
 }
 
 export function resolveLethalProtection(
