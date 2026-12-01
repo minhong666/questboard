@@ -245,15 +245,6 @@ const equipmentSetThemes: Array<{
   },
 ];
 
-const setRarityMultiplier: Record<LootRarity, number> = {
-  普通: 1,
-  精良: 1.25,
-  稀有: 1.5,
-  史詩: 1.75,
-  傳說: 2.5,
-  神話: 3.5,
-};
-
 const setBonusLabels: Record<
   | EquipmentAffixStat
   | "castSpeedPercent"
@@ -331,57 +322,29 @@ function describeSetBonuses(
 }
 
 export const EQUIPMENT_SET_DEFINITIONS: EquipmentSetDefinition[] =
-  LOOT_RARITIES.flatMap(rarity =>
-    equipmentSetThemes.map(theme => {
-      const multiplier = setRarityMultiplier[rarity];
-      const useExactDawnWardenValues = theme.id === "dawn-warden";
-      const useExactMoonStalkerValues =
-        theme.id === "moon-stalker" && (rarity === "傳說" || rarity === "神話");
-      const useExactAstralSageValues =
-        theme.id === "astral-sage" && (rarity === "傳說" || rarity === "神話");
-      const useExactTitanBastionValues = theme.id === "titan-bastion";
-      const useExactStormSwordSoulValues =
-        theme.id === "storm-sword" && (rarity === "傳說" || rarity === "神話");
-      const scaledTwoBonuses = scaleSetBonuses(theme.two.bonuses, multiplier);
-      const twoBonuses = useExactDawnWardenValues
-        ? theme.two.bonuses
-        : useExactTitanBastionValues
-          ? theme.two.bonuses
-          : useExactStormSwordSoulValues
-            ? theme.two.bonuses
-            : useExactMoonStalkerValues
-              ? { strength: 25, dodgeRate: 8 }
-              : useExactAstralSageValues
-                ? { intelligence: 30, castSpeedPercent: 10 }
-                : theme.id === "storm-sword"
-                  ? theme.two.bonuses
-                  : theme.id === "astral-sage"
-                    ? { ...scaledTwoBonuses, castSpeedPercent: 10 }
-                    : theme.id === "azure-dragon"
-                      ? { ...scaledTwoBonuses, health: 70 }
-                      : scaledTwoBonuses;
-      const fourBonuses = theme.four.bonuses;
-      return {
-        id: `${theme.id}-${rarity}`,
-        name: `${theme.name}·${rarity}`,
-        description: `${theme.description}本套裝為${rarity}階系列。`,
-        bonuses: [
-          {
-            pieces: 2 as const,
-            label: theme.two.label,
-            description: describeSetBonuses(twoBonuses),
-            bonuses: twoBonuses,
-          },
-          {
-            pieces: 4 as const,
-            label: theme.four.label,
-            description: describeSetBonuses(fourBonuses),
-            bonuses: fourBonuses,
-          },
-        ],
-      };
-    })
-  );
+  equipmentSetThemes.map(theme => ({
+    id: theme.id,
+    name: theme.name,
+    description: theme.description,
+    bonuses: [
+      {
+        pieces: 2 as const,
+        label: theme.two.label,
+        description: describeSetBonuses(theme.two.bonuses),
+        bonuses: theme.two.bonuses,
+      },
+      {
+        pieces: 4 as const,
+        label: theme.four.label,
+        description: describeSetBonuses(theme.four.bonuses),
+        bonuses: theme.four.bonuses,
+      },
+    ],
+  }));
+
+export function getEquipmentSetFamilyId(setId?: string): string | undefined {
+  return setId?.replace(/-(普通|精良|稀有|史詩|傳說|神話)$/u, "");
+}
 
 export type ActiveEquipmentSet = EquipmentSetDefinition & {
   equippedCount: number;
@@ -417,7 +380,8 @@ export function getEquipmentSetBonuses(items: EquipmentItem[]): {
   };
   const counts = new Map<string, number>();
   for (const item of items) {
-    if (item.setId) counts.set(item.setId, (counts.get(item.setId) ?? 0) + 1);
+    const familyId = getEquipmentSetFamilyId(item.setId);
+    if (familyId) counts.set(familyId, (counts.get(familyId) ?? 0) + 1);
   }
 
   const activeSets = EQUIPMENT_SET_DEFINITIONS.flatMap(set => {

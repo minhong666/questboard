@@ -66,6 +66,7 @@ import {
   getEquipmentRequiredJobClassName,
   getEquipmentAffixBonuses,
   getEquipmentSetBonuses,
+  getEquipmentSetFamilyId,
   getLootProbabilitySummary,
   LOOT_RARITY_CLASS,
   LOOT_RARITIES,
@@ -3609,80 +3610,66 @@ export default function Home() {
     equippedChestAbility?.id,
     equippedLeggingsAbility?.id
   );
-  const astralSageActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `astral-sage-${rarity}`
+  const getSetPieceCount = (familyId: string) =>
+    equippedItems.filter(
+      item => getEquipmentSetFamilyId(item.setId) === familyId
     ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const astralSageSetPieceCount = getSetPieceCount("astral-sage");
+  const astralSageActiveSets =
+    astralSageSetPieceCount >= 2
+      ? [{ equippedCount: astralSageSetPieceCount }]
+      : [];
   const astralSageTwoPieceActive = astralSageActiveSets.length > 0;
   const astralSageFourPieceActive = astralSageActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const dawnWardenActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `dawn-warden-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const dawnWardenSetPieceCount = getSetPieceCount("dawn-warden");
+  const dawnWardenActiveSets =
+    dawnWardenSetPieceCount >= 2
+      ? [{ equippedCount: dawnWardenSetPieceCount }]
+      : [];
   const dawnWardenTwoPieceActive = dawnWardenActiveSets.length > 0;
   const dawnWardenFourPieceActive = dawnWardenActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const moonStalkerActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `moon-stalker-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const moonStalkerSetPieceCount = getSetPieceCount("moon-stalker");
+  const moonStalkerActiveSets =
+    moonStalkerSetPieceCount >= 2
+      ? [{ equippedCount: moonStalkerSetPieceCount }]
+      : [];
   const moonStalkerTwoPieceActive = moonStalkerActiveSets.length > 0;
   const moonStalkerFourPieceActive = moonStalkerActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const titanBastionActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `titan-bastion-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const titanBastionSetPieceCount = getSetPieceCount("titan-bastion");
+  const titanBastionActiveSets =
+    titanBastionSetPieceCount >= 2
+      ? [{ equippedCount: titanBastionSetPieceCount }]
+      : [];
   const titanBastionTwoPieceActive = titanBastionActiveSets.length > 0;
   const titanBastionFourPieceActive = titanBastionActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const stormSwordSoulActiveSets = (["傳說", "神話"] as const).flatMap(
-    rarity => {
-      const equippedCount = equippedItems.filter(
-        item => item.setId === `storm-sword-${rarity}`
-      ).length;
-      return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-    }
-  );
+  const stormSwordSoulSetPieceCount = getSetPieceCount("storm-sword");
+  const stormSwordSoulActiveSets =
+    stormSwordSoulSetPieceCount >= 2
+      ? [{ equippedCount: stormSwordSoulSetPieceCount }]
+      : [];
   const stormSwordSoulTwoPieceActive = stormSwordSoulActiveSets.length > 0;
   const stormSwordSoulFourPieceActive = stormSwordSoulActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const titanBastionAnyFourPieceActive = [
-    "普通",
-    "精良",
-    "稀有",
-    "史詩",
-    "傳說",
-    "神話",
-  ].some(
-    rarity =>
-      equippedItems.filter(item => item.setId === `titan-bastion-${rarity}`)
-        .length >= 4
-  );
+  const titanBastionAnyFourPieceActive = titanBastionSetPieceCount >= 4;
   const activeLegendarySpecialSetEntries = [
     ...dawnWardenActiveSets.map(set => ({
       active: true,
-      name: `曙光聖衛·${set.rarity}`,
+      name: "曙光聖衛套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【聖光護體】：受到傷害時有 20% 機率生成持續 2 回合、可吸收該次傷害 50% 的護盾。" : ""}${set.equippedCount >= 4 ? " 4 件【曙光反噬】：受到傷害時，將該次實際承受傷害的 10% 以真實傷害反彈給攻擊者。" : ""}`,
     })),
     ...moonStalkerActiveSets.map(set => ({
       active: true,
-      name: `影月獵行·${set.rarity}`,
+      name: "影月獵行套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【影化步法】：每次成功閃避後，下一擊物理／魔法傷害 +15%，並無視目標 10% 防禦。" : ""}${set.equippedCount >= 4 ? " 4 件【月影殘響】：暴擊時有 30% 機率將該次暴擊傷害的 25% 擴散至周圍敵人，並獲得 1 層閃避率 +5%（持續 2 回合，最多 3 層）。" : ""}`,
     })),
@@ -3698,19 +3685,19 @@ export default function Home() {
     },
     ...astralSageActiveSets.map(set => ({
       active: true,
-      name: `星界賢者·${set.rarity}｜星能效果`,
+      name: "星界賢者｜星能效果",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【星能湧動】：每次施放技能獲得 1 層星能（最多 4 層），每層提升魔法傷害 3% 與技能暴擊率 2%。" : ""}${set.equippedCount >= 4 ? " 4 件【星辰隕落】：星能滿 4 層後，下次施放傷害技能額外召喚星辰隕石，對目標及周圍敵人造成智力 300% 的範圍奧術傷害。" : ""}`,
     })),
     ...titanBastionActiveSets.map(set => ({
       active: true,
-      name: `鐵壁巨神·${set.rarity}`,
+      name: "鐵壁巨神套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【鐵壁防護】：受到傷害降低 25%；首次受到致命傷害時啟動 2 回合無敵（每場戰鬥 1 次）。" : ""}${set.equippedCount >= 4 ? " 4 件【不動震懾】：受到攻擊時有 30% 機率使攻擊者造成傷害降低 20%，持續 2 回合；並有 50% 機率使其暈眩 1 回合。" : ""}`,
     })),
     ...stormSwordSoulActiveSets.map(set => ({
       active: true,
-      name: `風暴劍魂·${set.rarity}`,
+      name: "風暴劍魂套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【雷霆感應】：攻擊命中時有 20% 機率使目標感電，受到的所有傷害提高 15%，持續 3 回合。" : ""}${set.equippedCount >= 4 ? " 4 件【風暴連擊】：每次暴擊使自身攻擊 +5%、暴擊傷害 +4%，最多 5 層，持續 3 回合。" : ""}`,
     })),

@@ -224,7 +224,7 @@ describe("QuestBoard loot", () => {
     expect(
       setCopies.every(item => Boolean(item.setId) && item.name.includes("·"))
     ).toBe(true);
-    expect(new Set(setCopies.map(item => item.setId)).size).toBe(36);
+    expect(new Set(setCopies.map(item => item.setId)).size).toBe(6);
     expect(
       setCopies.every(
         (item, index) =>
@@ -439,7 +439,7 @@ describe("QuestBoard loot", () => {
       combat: { critDamage: 0 },
       activeSets: [
         {
-          name: "曙光聖衛·普通",
+          name: "曙光聖衛",
           equippedCount: 2,
           activeBonuses: [{ pieces: 2 }],
         },
@@ -584,7 +584,7 @@ describe("QuestBoard loot", () => {
     }
   });
 
-  it("uses exact user-specified Moon Stalker stats for legendary and mythic sets", () => {
+  it("uses the same Moon Stalker stats at every rarity", () => {
     const fourPieces = (setId: string) => [
       { ...equipment(`${setId}-helmet`, "頭盔"), setId },
       { ...equipment(`${setId}-chest`, "胸甲"), setId },
@@ -596,8 +596,8 @@ describe("QuestBoard loot", () => {
 
     for (const pieces of [legendaryPieces, mythicPieces]) {
       expect(getEquipmentSetBonuses(pieces.slice(0, 2))).toMatchObject({
-        abilities: { strength: 25 },
-        combat: { dodgeRate: 8 },
+        abilities: { strength: 10 },
+        combat: { dodgeRate: 3 },
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
         abilities: { strength: 15 },
@@ -616,7 +616,7 @@ describe("QuestBoard loot", () => {
     }
   });
 
-  it("uses the specified astral sage stats for legendary and mythic sets", () => {
+  it("uses the same Astral Sage stats at every rarity", () => {
     for (const rarity of ["傳說", "神話"] as const) {
       const setId = `astral-sage-${rarity}`;
       const pieces = [
@@ -627,7 +627,7 @@ describe("QuestBoard loot", () => {
       ];
 
       expect(getEquipmentSetBonuses(pieces.slice(0, 2))).toMatchObject({
-        abilities: { intelligence: 30 },
+        abilities: { intelligence: 12 },
         combat: { castSpeedPercent: 10 },
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
@@ -680,6 +680,25 @@ describe("QuestBoard loot", () => {
         ],
       });
     }
+  });
+
+  it("activates set bonuses when pieces from different rarities are mixed", () => {
+    const mixedPieces = [
+      { ...equipment("mixed-dawn-helmet", "頭盔"), setId: "dawn-warden-普通" },
+      { ...equipment("mixed-dawn-chest", "胸甲"), setId: "dawn-warden-精良" },
+      { ...equipment("mixed-dawn-legs", "護腿"), setId: "dawn-warden-傳說" },
+      { ...equipment("mixed-dawn-charm", "護身符"), setId: "dawn-warden-神話" },
+    ];
+
+    expect(getEquipmentSetBonuses(mixedPieces.slice(0, 2))).toMatchObject({
+      abilities: { health: 60, defense: 5, strength: 5 },
+      activeSets: [{ equippedCount: 2, activeBonuses: [{ pieces: 2 }] }],
+    });
+    expect(getEquipmentSetBonuses(mixedPieces)).toMatchObject({
+      abilities: { health: 150, defense: 10, strength: 10 },
+      combat: { damageReductionPercent: 25 },
+      activeSets: [{ equippedCount: 4, activeBonuses: [{ pieces: 4 }] }],
+    });
   });
 
   it("keeps old equipment without a set id usable", () => {
