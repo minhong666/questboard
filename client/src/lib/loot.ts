@@ -188,7 +188,7 @@ const equipmentSetThemes: Array<{
     description: "讓群星的知識流入每一次施法。",
     two: {
       label: "星軌共鳴",
-      bonuses: { intelligence: 12, castSpeedPercent: 10 },
+      bonuses: { intelligence: 8, defense: 6, castSpeedPercent: 10 },
     },
     four: {
       label: "萬象洞悉",

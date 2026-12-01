@@ -568,7 +568,10 @@ describe("QuestBoard loot", () => {
       ).toMatchObject({ health: 60, strength: 5, defense: 5 });
       expect(
         getEquipmentSetBonuses(twoPieces(`astral-sage-${rarity}`))
-      ).toMatchObject({ combat: { castSpeedPercent: 10 } });
+      ).toMatchObject({
+        abilities: { intelligence: 8, defense: 6 },
+        combat: { castSpeedPercent: 10 },
+      });
       expect(
         getEquipmentSetBonuses(twoPieces(`titan-bastion-${rarity}`)).abilities
       ).toMatchObject({ health: 100, defense: 6 });
@@ -627,7 +630,7 @@ describe("QuestBoard loot", () => {
       ];
 
       expect(getEquipmentSetBonuses(pieces.slice(0, 2))).toMatchObject({
-        abilities: { intelligence: 12 },
+        abilities: { intelligence: 8, defense: 6 },
         combat: { castSpeedPercent: 10 },
       });
       expect(getEquipmentSetBonuses(pieces)).toMatchObject({
