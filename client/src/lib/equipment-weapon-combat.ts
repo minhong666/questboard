@@ -1,4 +1,13 @@
 import type { EquipmentSpecialAbilityId } from "./equipment-special-abilities";
+import type { SpecialSkillEffectType } from "./class-skills";
+import { getDefenseReduction } from "./character-combat-stats";
+import { applyMonsterResistanceToDamage } from "./monster-combat";
+
+export type TargetableMonsterStatus = {
+  targetMonsterMemberId?: string;
+  attackPowerReductionFlat?: number;
+  outgoingDamageReductionPercent?: number;
+};
 
 export type WeaponPassiveBattleState = {
   ironGuardStacks: number;
@@ -19,6 +28,8 @@ export type WeaponTimedBuff = {
   attackDamageBonusPercent?: number;
   critRateBonusPercent?: number;
   dodgeRateBonusPercent?: number;
+  stacks?: number;
+  maxStacks?: number;
 };
 
 export type WeaponTimedBuffBonuses = {
@@ -45,6 +56,105 @@ export function rollPercentChance(
   randomValue = Math.random()
 ) {
   return chancePercent > 0 && randomValue < chancePercent / 100;
+}
+
+export function getMonsterStatusesForTarget<T extends TargetableMonsterStatus>(
+  statuses: T[] = [],
+  targetMonsterMemberId?: string
+): T[] {
+  return statuses.filter(
+    status =>
+      status.targetMonsterMemberId === undefined ||
+      status.targetMonsterMemberId === targetMonsterMemberId
+  );
+}
+
+export function getEffectiveMonsterAttackPower(
+  attackPower: number,
+  statuses: TargetableMonsterStatus[] = [],
+  targetMonsterMemberId?: string
+): number {
+  const stolenAttackPower = getMonsterStatusesForTarget(
+    statuses,
+    targetMonsterMemberId
+  ).reduce(
+    (total, status) => total + (status.attackPowerReductionFlat ?? 0),
+    0
+  );
+  return Math.max(1, attackPower - stolenAttackPower);
+}
+
+export function getMoonStalkerStolenAttackPower(
+  targetAttackPower: number,
+  stealPercent: number
+): number {
+  return Math.max(0, Math.round((targetAttackPower * stealPercent) / 100));
+}
+
+export function rollMoonStalkerCounter(
+  successfullyEvaded: boolean,
+  chancePercent: number,
+  randomValue = Math.random()
+): boolean {
+  return successfullyEvaded && rollPercentChance(chancePercent, randomValue);
+}
+
+export function calculateMoonStalkerCounterDamage(
+  strength: number,
+  damagePercentStrength: number,
+  targetDefense: number,
+  targetPhysicalResistancePercent: number,
+  priorSuccessfulCounters = 0,
+  bonusPercentPerSuccess = 5
+): number {
+  const counterMultiplierPercent =
+    damagePercentStrength + priorSuccessfulCounters * bonusPercentPerSuccess;
+  const rawDamage = Math.max(
+    1,
+    Math.round((strength * counterMultiplierPercent) / 100) -
+      getDefenseReduction(targetDefense)
+  );
+  return applyMonsterResistanceToDamage(
+    rawDamage,
+    targetPhysicalResistancePercent
+  );
+}
+
+export function calculateMoonStalkerDaggerBonusPhysicalDamage(
+  originalDamage: number,
+  bonusDamagePercent: number,
+  targetDefense: number,
+  defensePiercePercent: number,
+  targetPhysicalResistancePercent: number
+): number {
+  const baseBonusDamage = Math.round(
+    (originalDamage * bonusDamagePercent) / 100
+  );
+  if (baseBonusDamage <= 0) return 0;
+  const defenseReduction = getDefenseReduction(targetDefense);
+  const piercedDefenseReduction = getDefenseReduction(
+    targetDefense * (1 - defensePiercePercent / 100)
+  );
+  const damageAfterPierce = Math.max(
+    0,
+    baseBonusDamage - (defenseReduction - piercedDefenseReduction)
+  );
+  return damageAfterPierce > 0
+    ? applyMonsterResistanceToDamage(
+        damageAfterPierce,
+        targetPhysicalResistancePercent
+      )
+    : 0;
+}
+
+export function advanceShadowmoonStealthTurns(
+  currentTurns: number,
+  triggeredThisTurn: boolean,
+  durationTurns: number
+): number {
+  return triggeredThisTurn
+    ? Math.max(0, Math.floor(durationTurns) - 1)
+    : Math.max(0, Math.floor(currentTurns) - 1);
 }
 
 export function getDawnWardenBowSharedDamage(
@@ -77,6 +187,39 @@ export function getDawnWardenSanctuaryDamage(
   damagePercent = 3
 ) {
   return Math.max(1, Math.floor((maxHealth * damagePercent) / 100));
+}
+
+export function isArcaneEchoEligibleSkill(
+  weaponAbilityId: string | undefined,
+  hasSelectedSkill: boolean,
+  skillEffectType: SpecialSkillEffectType | undefined,
+  healPercentMaxHealth = 0
+) {
+  if (!hasSelectedSkill || skillEffectType === "passive") {
+    return false;
+  }
+  if (weaponAbilityId === "astral-sage-staff") {
+    return skillEffectType === "damage" || healPercentMaxHealth > 0;
+  }
+  return weaponAbilityId === "starlight-staff" && skillEffectType === "damage";
+}
+
+export function canTriggerArcaneEcho(
+  weaponAbilityId: string | undefined,
+  hasSelectedSkill: boolean,
+  skillEffectType: SpecialSkillEffectType | undefined,
+  echoReady: boolean,
+  healPercentMaxHealth = 0
+) {
+  return (
+    echoReady &&
+    isArcaneEchoEligibleSkill(
+      weaponAbilityId,
+      hasSelectedSkill,
+      skillEffectType,
+      healPercentMaxHealth
+    )
+  );
 }
 
 export function addCappedStack(current: number, maximum: number) {
@@ -118,11 +261,14 @@ export function getWeaponTimedBuffBonuses(
       if (buff.turnsRemaining <= 0) return total;
       return {
         attackDamageBonusPercent:
-          total.attackDamageBonusPercent + (buff.attackDamageBonusPercent ?? 0),
+          total.attackDamageBonusPercent +
+          (buff.attackDamageBonusPercent ?? 0) * (buff.stacks ?? 1),
         critRateBonusPercent:
-          total.critRateBonusPercent + (buff.critRateBonusPercent ?? 0),
+          total.critRateBonusPercent +
+          (buff.critRateBonusPercent ?? 0) * (buff.stacks ?? 1),
         dodgeRateBonusPercent:
-          total.dodgeRateBonusPercent + (buff.dodgeRateBonusPercent ?? 0),
+          total.dodgeRateBonusPercent +
+          (buff.dodgeRateBonusPercent ?? 0) * (buff.stacks ?? 1),
       };
     },
     {
@@ -145,7 +291,16 @@ export function advanceWeaponTimedBuffs(
   }
   for (const buff of triggered) {
     if (buff.turnsRemaining <= 0) continue;
-    next.set(buff.id, { ...buff });
+    const existing = next.get(buff.id);
+    const maxStacks = Math.max(1, Math.floor(buff.maxStacks ?? 1));
+    next.set(buff.id, {
+      ...buff,
+      turnsRemaining: buff.turnsRemaining,
+      stacks:
+        maxStacks > 1
+          ? Math.min(maxStacks, (existing?.stacks ?? 0) + (buff.stacks ?? 1))
+          : buff.stacks,
+    });
   }
   return [...next.values()];
 }

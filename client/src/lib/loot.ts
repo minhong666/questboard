@@ -160,15 +160,15 @@ const equipmentSetThemes: Array<{
     description: "承接黎明的誓約，守護同伴與自身。",
     two: {
       label: "曙光誓約",
-      bonuses: { health: 150, defense: 10, strength: 10 },
+      bonuses: { health: 60, defense: 5, strength: 5 },
     },
     four: {
       label: "聖衛壁壘",
       bonuses: {
-        health: 150,
+        health: 170,
         defense: 10,
         strength: 10,
-        damageReductionPercent: 25,
+        damageReductionPercent: 15,
       },
     },
   },
@@ -179,7 +179,7 @@ const equipmentSetThemes: Array<{
     two: { label: "月影步", bonuses: { strength: 10, dodgeRate: 3 } },
     four: {
       label: "無聲獵殺",
-      bonuses: { strength: 10, dodgeRate: 6, critRate: 5 },
+      bonuses: { strength: 15, dodgeRate: 5, critRate: 5 },
     },
   },
   {
@@ -188,14 +188,15 @@ const equipmentSetThemes: Array<{
     description: "讓群星的知識流入每一次施法。",
     two: {
       label: "星軌共鳴",
-      bonuses: { intelligence: 12, castSpeedPercent: 4 },
+      bonuses: { intelligence: 8, defense: 6, castSpeedPercent: 10 },
     },
     four: {
       label: "萬象洞悉",
       bonuses: {
-        intelligence: 12,
-        castSpeedPercent: 6,
-        magicPenetrationPercent: 10,
+        intelligence: 15,
+        defense: 7,
+        castSpeedPercent: 20,
+        magicPenetrationPercent: 20,
       },
     },
   },
@@ -203,14 +204,14 @@ const equipmentSetThemes: Array<{
     id: "titan-bastion",
     name: "鐵壁巨神",
     description: "以巨神之軀承受最猛烈的衝擊。",
-    two: { label: "巨神鎧意", bonuses: { health: 250, defense: 20 } },
+    two: { label: "巨神鎧意", bonuses: { health: 100, defense: 6 } },
     four: {
       label: "不動壁壘",
       bonuses: {
-        health: 500,
-        defense: 30,
-        damageBonusPercent: -20,
-        damageReductionPercent: 10,
+        health: 200,
+        defense: 12,
+        damageBonusPercent: -25,
+        damageReductionPercent: 20,
       },
     },
   },
@@ -218,10 +219,10 @@ const equipmentSetThemes: Array<{
     id: "storm-sword",
     name: "風暴劍魂",
     description: "以雷霆力量撕裂敵人的防線。",
-    two: { label: "雷霆蓄勢", bonuses: { strength: 12, critRate: 3 } },
+    two: { label: "雷霆蓄勢", bonuses: { strength: 10, critRate: 3 } },
     four: {
       label: "風暴連斬",
-      bonuses: { strength: 13, critRate: 6, critDamage: 15 },
+      bonuses: { strength: 10, critRate: 5, critDamage: 10 },
     },
   },
   {
@@ -230,29 +231,20 @@ const equipmentSetThemes: Array<{
     description: "承接蒼龍血脈，均衡駕馭各種戰局。",
     two: {
       label: "蒼龍血脈",
-      bonuses: { health: 20, strength: 3, defense: 3, intelligence: 3 },
+      bonuses: { health: 70, strength: 3, defense: 3, intelligence: 3 },
     },
     four: {
       label: "天命覺醒",
       bonuses: {
-        health: 30,
+        health: 80,
         strength: 5,
         defense: 5,
         intelligence: 5,
-        critDamage: 8,
+        critDamage: 10,
       },
     },
   },
 ];
-
-const setRarityMultiplier: Record<LootRarity, number> = {
-  普通: 1,
-  精良: 1.25,
-  稀有: 1.5,
-  史詩: 1.75,
-  傳說: 2.5,
-  神話: 3.5,
-};
 
 const setBonusLabels: Record<
   | EquipmentAffixStat
@@ -331,64 +323,29 @@ function describeSetBonuses(
 }
 
 export const EQUIPMENT_SET_DEFINITIONS: EquipmentSetDefinition[] =
-  LOOT_RARITIES.flatMap(rarity =>
-    equipmentSetThemes.map(theme => {
-      const multiplier = setRarityMultiplier[rarity];
-      const useExactDawnWardenValues = theme.id === "dawn-warden";
-      const useExactMoonStalkerValues =
-        theme.id === "moon-stalker" && (rarity === "傳說" || rarity === "神話");
-      const useExactAstralSageValues =
-        theme.id === "astral-sage" && (rarity === "傳說" || rarity === "神話");
-      const useExactTitanBastionValues = theme.id === "titan-bastion";
-      const useExactStormSwordSoulValues =
-        theme.id === "storm-sword" && (rarity === "傳說" || rarity === "神話");
-      const twoBonuses = useExactDawnWardenValues
-        ? theme.two.bonuses
-        : useExactTitanBastionValues
-          ? theme.two.bonuses
-          : useExactStormSwordSoulValues
-            ? { strength: 30, critRate: 8 }
-            : useExactMoonStalkerValues
-              ? { strength: 25, dodgeRate: 8 }
-              : useExactAstralSageValues
-                ? { intelligence: 30, castSpeedPercent: 10 }
-                : scaleSetBonuses(theme.two.bonuses, multiplier);
-      const fourBonuses = useExactDawnWardenValues
-        ? theme.four.bonuses
-        : useExactTitanBastionValues
-          ? theme.four.bonuses
-          : useExactStormSwordSoulValues
-            ? { strength: 33, critRate: 15, critDamage: 38 }
-            : useExactMoonStalkerValues
-              ? { strength: 25, dodgeRate: 15, critRate: 13 }
-              : useExactAstralSageValues
-                ? {
-                    intelligence: 30,
-                    castSpeedPercent: 15,
-                    magicPenetrationPercent: 25,
-                  }
-                : scaleSetBonuses(theme.four.bonuses, multiplier);
-      return {
-        id: `${theme.id}-${rarity}`,
-        name: `${theme.name}·${rarity}`,
-        description: `${theme.description}本套裝為${rarity}階系列。`,
-        bonuses: [
-          {
-            pieces: 2 as const,
-            label: theme.two.label,
-            description: describeSetBonuses(twoBonuses),
-            bonuses: twoBonuses,
-          },
-          {
-            pieces: 4 as const,
-            label: theme.four.label,
-            description: describeSetBonuses(fourBonuses),
-            bonuses: fourBonuses,
-          },
-        ],
-      };
-    })
-  );
+  equipmentSetThemes.map(theme => ({
+    id: theme.id,
+    name: theme.name,
+    description: theme.description,
+    bonuses: [
+      {
+        pieces: 2 as const,
+        label: theme.two.label,
+        description: describeSetBonuses(theme.two.bonuses),
+        bonuses: theme.two.bonuses,
+      },
+      {
+        pieces: 4 as const,
+        label: theme.four.label,
+        description: describeSetBonuses(theme.four.bonuses),
+        bonuses: theme.four.bonuses,
+      },
+    ],
+  }));
+
+export function getEquipmentSetFamilyId(setId?: string): string | undefined {
+  return setId?.replace(/-(普通|精良|稀有|史詩|傳說|神話)$/u, "");
+}
 
 export type ActiveEquipmentSet = EquipmentSetDefinition & {
   equippedCount: number;
@@ -424,7 +381,8 @@ export function getEquipmentSetBonuses(items: EquipmentItem[]): {
   };
   const counts = new Map<string, number>();
   for (const item of items) {
-    if (item.setId) counts.set(item.setId, (counts.get(item.setId) ?? 0) + 1);
+    const familyId = getEquipmentSetFamilyId(item.setId);
+    if (familyId) counts.set(familyId, (counts.get(familyId) ?? 0) + 1);
   }
 
   const activeSets = EQUIPMENT_SET_DEFINITIONS.flatMap(set => {

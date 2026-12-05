@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { RPG_EQUIPMENT_TEMPLATES } from "./equipment-database";
+import { capCombinedDamageModifierPercent } from "./combat-damage-modifiers";
 import { parseLootItem } from "./loot";
 import {
   advanceAsuraCritStackTurns,
+  canTriggerVoidPhaseCooldownReduction,
+  calculateAzureDragonAmuletBaseDamage,
   expireStarCoreShieldAtTurnEnd,
   getSpacetimeReversalHeal,
   getLeviathanHealing,
@@ -11,18 +14,23 @@ import {
   getActiveEquipmentSpecialEffects,
   getEquipmentSpecialAbility,
   getEquipmentSpecialAbilityIdByName,
-  resolveAstralLeggingsSkillEffect,
   resolveAstralEnergyAction,
-  resolveDivineShieldDamage,
+  resolveAstralLeggingsSkillEffect,
   resolveDodgeCounterState,
+  resolveAzureDragonSetAbilityBonusPercent,
+  resolveDivineShieldDamage,
   resolveGaleStackCount,
   resolveLethalProtection,
+  resolveNonStackingShield,
+  reduceSkillCooldownsByTurns,
+  restoreStormPhoenixHealth,
   resolveShadowmoonLethalEvasion,
   resolveStarCoreShieldDamage,
   rollMedusaEyeProc,
   rollSolarEyeProc,
   rollSpacetimeReversal,
   rollTruthDoubleCast,
+  MOUNTAIN_SET_BONUS,
 } from "./equipment-special-abilities";
 import {
   addCappedStack,
@@ -47,8 +55,8 @@ describe("legendary helmet abilities", () => {
     expect(
       getEquipmentSpecialAbility("永恆山脈巨盔", "傳說")?.effects
     ).toMatchObject({
-      physicalResistanceBelowHalfHealthPercent: 15,
-      magicResistanceBelowHalfHealthPercent: 15,
+      physicalResistanceBelowHalfHealthPercent: 10,
+      magicResistanceBelowHalfHealthPercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("鳳凰涅槃面具", "傳說")?.effects
@@ -66,19 +74,18 @@ describe("legendary helmet abilities", () => {
 
   it("assigns the requested passives to all six mythic helmets", () => {
     const mythicItems = [
-      ["創世者·秩序之冠", "law-calibration"],
-      ["虛空之主·終焉面具", "void-gaze"],
-      ["全知者·真理之冠", "omniscient-vision"],
-      ["滅世巨神·荒古重盔 (極品)", "titan-awe"],
-      ["末日狂刃·血神之面 (極品)", "blood-god-frenzy"],
-      ["萬象冠冕", "myriad-cosmos"],
+      ["創世者·秩序之冠", "law-calibration", { lawCalibrationIntervalTurns: 3, lawCalibrationStatBonusPercent: 10, lawCalibrationMaxStacks: 3 }],
+      ["虛空之主·終焉面具", "void-gaze", { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 15 }],
+      ["全知者·真理之冠", "omniscient-vision", { omniscientSkillRefreshChancePercent: 20, omniscientSkillDamageBonusPercent: 15 }],
+      ["滅世巨神·荒古重盔 (極品)", "titan-awe", { titanAweCritDamageReductionPercent: 50, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 }],
+      ["末日狂刃·血神之面 (極品)", "blood-god-frenzy", { bloodFrenzyLifeLossStepPercent: 15, bloodFrenzyLifestealPerStepPercent: 5, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 }],
+      ["萬象冠冕", "myriad-cosmos", { myriadShieldIntelligencePercent: 60, myriadShieldDamageReductionPercent: 15 }],
     ] as const;
 
-    for (const [name, staleAbilityId] of mythicItems) {
-      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(staleAbilityId);
-      expect(getEquipmentSpecialAbility(name, "神話", staleAbilityId)?.id).toBe(
-        staleAbilityId
-      );
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.id).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.effects).toMatchObject(effects);
     }
   });
 
@@ -285,9 +292,9 @@ describe("legendary legging abilities", () => {
     expect(
       getEquipmentSpecialAbility("永恆山脈護腿", "傳說")?.effects
     ).toMatchObject({
-      mountainDefenseAboveHalfHealthPercent: 10,
-      mountainPhysicalResistanceAboveHalfHealthPercent: 10,
-      mountainMagicResistanceAboveHalfHealthPercent: 10,
+      mountainDefenseBelowHalfHealthPercent: 20,
+      mountainPhysicalResistanceBelowHalfHealthPercent: 5,
+      mountainMagicResistanceBelowHalfHealthPercent: 5,
     });
     expect(
       getEquipmentSpecialAbility("疾風劍聖護腿", "傳說")?.effects
@@ -315,6 +322,11 @@ describe("legendary legging abilities", () => {
 
     const mountain = getEquipmentSpecialAbility("永恆山脈護腿", "傳說");
     expect(getActiveEquipmentSpecialEffects(mountain, 49, 100)).toMatchObject({
+      defenseBonusPercent: 20,
+      physicalResistancePercent: 5,
+      magicResistancePercent: 5,
+    });
+    expect(getActiveEquipmentSpecialEffects(mountain, 50, 100)).toMatchObject({
       defenseBonusPercent: 0,
       physicalResistancePercent: 0,
       magicResistancePercent: 0,
@@ -389,6 +401,33 @@ describe("legendary legging abilities", () => {
 });
 
 describe("legendary two-piece set bonuses", () => {
+  it("keeps the mountain set below the 80% damage-reduction cap, even below half health", () => {
+    const helmet = getEquipmentSpecialAbility("永恆山脈巨盔", "傳說");
+    const leggings = getEquipmentSpecialAbility("永恆山脈護腿", "傳說");
+    const lowHealthHelmet = getActiveEquipmentSpecialEffects(helmet, 49, 100);
+    const lowHealthLeggings = getActiveEquipmentSpecialEffects(
+      leggings,
+      49,
+      100
+    );
+
+    expect(
+      capCombinedDamageModifierPercent([
+        MOUNTAIN_SET_BONUS.damageReductionPercent,
+        MOUNTAIN_SET_BONUS.resistancePercent,
+      ])
+    ).toBe(45);
+    expect(
+      capCombinedDamageModifierPercent([
+        MOUNTAIN_SET_BONUS.damageReductionPercent,
+        MOUNTAIN_SET_BONUS.resistancePercent,
+        lowHealthHelmet.physicalResistancePercent,
+        lowHealthLeggings.physicalResistancePercent,
+      ])
+    ).toBe(60);
+    expect(MOUNTAIN_SET_BONUS.healingPercentMaxHealth).toBe(1);
+  });
+
   it("activates only the five matching legendary helmet/chest and legging pairs", () => {
     expect(
       getActiveLegendaryEquipmentSetBonuses(
@@ -658,9 +697,25 @@ describe("legendary chest armor abilities", () => {
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說胸甲", "傳說")?.effects
     ).toMatchObject({
-      astralSageChestShieldConversionPercent: 15,
-      astralSageChestDamageReductionPercent: 20,
-      enemyDamageReductionAbove70HealthPercent: 20,
+      astralSageChestShieldConversionPercent: 5,
+      astralSageChestDamageReductionPercent: 15,
+      enemyDamageReductionAbove70HealthPercent: 15,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說盔", "傳說")?.effects).toMatchObject({
+      astralSageSkillProcChancePercent: 30,
+      astralSageCooldownReductionTurns: 1,
+      astralSageNextAttackDamageBonusPercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說護腿", "傳說")?.effects).toMatchObject({
+      astralSageLeggingsProcChancePercent: 40,
+      astralSageLeggingsMaxStacks: 3,
+      astralSageLeggingsAttackBonusPercent: 10,
+      astralSageLeggingsDotDamagePercentIntelligence: 30,
+      astralSageLeggingsDotDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("星界賢者·傳說徽記", "傳說")?.effects).toMatchObject({
+      deepSeaStarCoreHealthThresholdPercent: 40,
+      deepSeaStarCoreShieldMaxHealthPercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("神聖守護者之壁", "傳說")?.effects
@@ -746,6 +801,17 @@ describe("legendary chest armor abilities", () => {
       guaranteedCrit: false,
       damageBonusPercent: 0,
     });
+  });
+
+  it("reduces all skill cooldowns by one turn and rate-limits Phase Shift to once per three turns", () => {
+    expect(reduceSkillCooldownsByTurns({ fire: 3, ice: 1, wind: 0 }, 1)).toEqual({
+      fire: 2,
+      ice: 0,
+      wind: 0,
+    });
+    expect(canTriggerVoidPhaseCooldownReduction(1, undefined, 3)).toBe(true);
+    expect(canTriggerVoidPhaseCooldownReduction(3, 1, 3)).toBe(false);
+    expect(canTriggerVoidPhaseCooldownReduction(4, 1, 3)).toBe(true);
   });
 
   it("adds one gale stack only after a successful dodge and caps at five", () => {
@@ -906,19 +972,20 @@ describe("legendary weapon abilities", () => {
     ).toMatchObject({
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
+      astralSageSwordBurstDamagePercentStrength: 50,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說短刀武器", "傳說")?.effects
     ).toMatchObject({
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說弓武器", "傳說")?.effects
     ).toMatchObject({
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     });
     expect(
       getEquipmentSpecialAbility("星界賢者·傳說法杖武器", "傳說")?.effects
@@ -948,11 +1015,51 @@ describe("legendary weapon abilities", () => {
     expect(
       getEquipmentSpecialAbility("影月獵行·傳說法杖", "傳說")?.effects
     ).toMatchObject({
-      moonStalkerStaffFreezeChancePercent: 50,
-      moonStalkerStaffFreezeDurationTurns: 2,
+      moonStalkerStaffFrostChancePercent: 30,
+      moonStalkerStaffFrostDurationTurns: 2,
       moonStalkerStaffEnemyDamageReductionPercent: 20,
       moonStalkerStaffEnemyDefenseBonusPercent: 20,
-      moonStalkerStaffBonusDamagePercent: 30,
+      moonStalkerStaffBonusDamagePercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說盔", "傳說")?.effects).toMatchObject({
+      moonStalkerEnemyAttackStealPercent: 5,
+      moonStalkerAttackBonusPercent: 10,
+      moonStalkerCriticalDamageBonusPercent: 20,
+      moonStalkerEffectDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說胸甲", "傳說")?.effects).toMatchObject({
+      moonStalkerDodgeHealMaxHealthPercent: 3,
+      moonStalkerAfterimageDamageReductionPercent: 20,
+      moonStalkerEffectDurationTurns: 1,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說護腿", "傳說")?.effects).toMatchObject({
+      moonStalkerLeggingsHealthThresholdPercent: 40,
+      moonStalkerStealthDamageBonusPercent: 30,
+      moonStalkerStealthDodgeBonusPercent: 20,
+      moonStalkerStealthDamageTakenBonusPercent: 30,
+      moonStalkerStealthDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說徽記", "傳說")?.effects).toMatchObject({
+      moonStalkerMarkChancePercent: 20,
+      moonStalkerMarkDefensePiercePercent: 20,
+      moonStalkerMarkCritRateBonusPercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說劍武器", "傳說")?.effects).toMatchObject({
+      moonStalkerSwordCounterChancePercent: 50,
+      moonStalkerSwordCounterDamagePercentStrength: 60,
+      moonStalkerSwordCounterDamageBonusPerSuccessPercent: 5,
+      moonStalkerSwordHealingReductionPercent: 50,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說短刀武器", "傳說")?.effects).toMatchObject({
+      moonStalkerDaggerDoubleStrikeChancePercent: 35,
+      moonStalkerDaggerBonusDamagePercent: 25,
+      moonStalkerDaggerDefensePiercePercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說弓武器", "傳說")?.effects).toMatchObject({
+      moonStalkerBowBlindAccuracyReductionPercent: 20,
+      moonStalkerBowBlindDurationTurns: 1,
+      moonStalkerBowGuaranteedHits: 3,
+      moonStalkerBowCritRateBonusPercent: 5,
     });
   });
 
@@ -1047,6 +1154,26 @@ describe("legendary weapon abilities", () => {
     expect(advanceWeaponTimedBuffs(active)).toMatchObject([
       { id: "swiftfang-dagger", turnsRemaining: 1 },
     ]);
+    let astralStacks = advanceWeaponTimedBuffs([], [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    astralStacks = advanceWeaponTimedBuffs(astralStacks, [{
+      id: "astral-sage-leggings", turnsRemaining: 3,
+      attackDamageBonusPercent: 10, maxStacks: 3,
+    }]);
+    expect(astralStacks).toMatchObject([
+      { id: "astral-sage-leggings", stacks: 3, turnsRemaining: 3 },
+    ]);
+    expect(getWeaponTimedBuffBonuses(astralStacks).attackDamageBonusPercent).toBe(30);
     expect(advanceWeaponTimedBuffs(advanceWeaponTimedBuffs(active))).toEqual(
       []
     );
@@ -1064,31 +1191,31 @@ describe("legendary weapon abilities", () => {
 });
 
 describe("astral sage set energy", () => {
-  it("gains one stack per skill, caps at four, and triggers a meteor on the next damage skill", () => {
+  it("gains one stack per skill, caps at five, and triggers a meteor on the next damage skill", () => {
     expect(resolveAstralEnergyAction(0, true, true, true, true)).toEqual({
       energyStacksForAction: 1,
       nextEnergyStacks: 1,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(3, true, true, true, true)).toEqual({
-      energyStacksForAction: 4,
-      nextEnergyStacks: 4,
+    expect(resolveAstralEnergyAction(4, true, true, true, true)).toEqual({
+      energyStacksForAction: 5,
+      nextEnergyStacks: 5,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(4, true, true, true, true)).toEqual({
-      energyStacksForAction: 4,
+    expect(resolveAstralEnergyAction(5, true, true, true, true)).toEqual({
+      energyStacksForAction: 5,
       nextEnergyStacks: 0,
       meteorTriggered: true,
     });
   });
 
-  it("keeps four stacks through a non-damaging skill and disables without the two-piece set", () => {
-    expect(resolveAstralEnergyAction(4, true, false, true, true)).toEqual({
-      energyStacksForAction: 4,
-      nextEnergyStacks: 4,
+  it("keeps five stacks through a non-damaging skill and disables without the two-piece set", () => {
+    expect(resolveAstralEnergyAction(5, true, false, true, true)).toEqual({
+      energyStacksForAction: 5,
+      nextEnergyStacks: 5,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(4, true, true, false, false)).toEqual({
+    expect(resolveAstralEnergyAction(5, true, true, false, false)).toEqual({
       energyStacksForAction: 0,
       nextEnergyStacks: 0,
       meteorTriggered: false,
@@ -1096,14 +1223,52 @@ describe("astral sage set energy", () => {
   });
 });
 
+describe("Azure Dragon set ability bonuses", () => {
+  it("applies the two-piece base bonus and four independent sets of three proc rolls", () => {
+    expect(resolveAzureDragonSetAbilityBonusPercent(true, false)).toEqual({
+      health: 5,
+      strength: 5,
+      defense: 5,
+      intelligence: 5,
+    });
+    expect(
+      resolveAzureDragonSetAbilityBonusPercent(false, true, [
+        [0.149, 0.01, 0.15],
+        [0.15, 0.3, 0.4],
+        [0, 0.14, 0.15],
+        [0.16, 0.1, 0.3],
+      ])
+    ).toEqual({
+      health: 29,
+      strength: 13,
+      defense: 29,
+      intelligence: 21,
+    });
+    expect(resolveAzureDragonSetAbilityBonusPercent(false, false)).toEqual({
+      health: 0,
+      strength: 0,
+      defense: 0,
+      intelligence: 0,
+    });
+  });
+});
+
 describe("Titan Bastion legendary passives", () => {
+  it("uses the requested defense-shield and mixed-stat damage calculations", () => {
+    expect(resolveNonStackingShield(80, 12, true)).toBe(12);
+    expect(resolveNonStackingShield(80, 12, false)).toBe(80);
+    expect(calculateAzureDragonAmuletBaseDamage(100, 60)).toBe(240);
+    expect(restoreStormPhoenixHealth(5, 200, 20, true)).toBe(45);
+    expect(restoreStormPhoenixHealth(5, 200, 20, false)).toBe(5);
+  });
+
   it("configures the requested armor and amulet values", () => {
     const cases = [
       [
         "鐵壁巨神·傳說盔",
         "titan-bastion-helmet",
         {
-          titanHelmetShieldFromDamagePercent: 12,
+          titanHelmetShieldFromDamagePercent: 5,
           titanHelmetShieldDurationTurns: 3,
         },
       ],
@@ -1112,7 +1277,7 @@ describe("Titan Bastion legendary passives", () => {
         "titan-bastion-chest",
         {
           titanChestHitsToTrigger: 4,
-          titanChestShieldDefenseMultiplier: 300,
+          titanChestShieldDefenseMultiplier: 100,
           titanChestShieldDurationTurns: 2,
           titanChestCooldownTurns: 5,
         },
@@ -1120,14 +1285,18 @@ describe("Titan Bastion legendary passives", () => {
       [
         "鐵壁巨神·傳說護腿",
         "titan-bastion-leggings",
-        { titanLeggingsHealMaxHealthPercent: 5 },
+        {
+          titanLeggingsHealMaxHealthPercent: 3,
+          titanLeggingsDefenseBonusPercent: 10,
+          titanLeggingsImmuneToNegativeStatuses: true,
+        },
       ],
       [
         "鐵壁巨神·傳說徽記",
         "titan-bastion-amulet",
         {
-          titanAmuletDefenseToAttackPercent: 15,
-          titanAmuletDamageBonusHigherHealthPercent: 18,
+          titanAmuletDefenseToAttackPercent: 10,
+          titanAmuletDamageBonusHigherHealthPercent: 10,
         },
       ],
     ] as const;
@@ -1149,8 +1318,9 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說劍武器",
         "titan-bastion-sword",
         {
-          titanSwordTrueDamageDefensePercent: 80,
-          titanSwordStunChanceOnCriticalPercent: 30,
+          titanSwordProcChancePercent: 50,
+          titanSwordTrueDamageDefensePercent: 60,
+          titanSwordStunChanceOnCriticalPercent: 20,
           titanSwordStunDurationTurns: 1,
         },
       ],
@@ -1159,7 +1329,7 @@ describe("Titan Bastion legendary passives", () => {
         "titan-bastion-dagger",
         {
           titanDaggerCounterChancePercent: 25,
-          titanDaggerCounterDamageDefensePercent: 200,
+          titanDaggerCounterDamageDefensePercent: 100,
           titanDaggerDefenseReductionPercent: 15,
           titanDaggerEffectDurationTurns: 2,
         },
@@ -1168,7 +1338,8 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說弓武器",
         "titan-bastion-bow",
         {
-          titanBowDamageBonusDefensePercent: 100,
+          titanBowProcChancePercent: 30,
+          titanBowDamageBonusDefensePercent: 80,
           titanBowEnemyDamageReductionPercent: 12,
           titanBowEffectDurationTurns: 2,
         },
@@ -1177,8 +1348,8 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說法杖武器",
         "titan-bastion-staff",
         {
-          titanStaffShieldDefensePercent: 150,
-          titanStaffAoeDamagePercentDefenseAndIntelligence: 50,
+          titanStaffShieldDefensePercent: 15,
+          titanStaffAoeDamagePercentDefenseAndIntelligence: 25,
           titanStaffEffectDurationTurns: 2,
         },
       ],
@@ -1195,13 +1366,51 @@ describe("Titan Bastion legendary passives", () => {
     }
   });
 
+  it("configures requested Storm Soul and Azure Dragon legendary passive values", () => {
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說劍武器", "傳說")?.effects).toMatchObject({
+      stormSwordProcChancePercent: 30,
+      stormSwordAoeDamagePercentStrength: 60,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說短刀武器", "傳說")?.effects).toMatchObject({
+      stormDaggerProcChancePercent: 30,
+      stormDaggerTrueDamagePercentAttack: 50,
+      stormDaggerCriticalDamageTakenBonusPercent: 20,
+      stormDaggerDurationTurns: 2,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說法杖武器", "傳說")?.effects).toMatchObject({
+      stormStaffProcChancePercent: 30,
+      stormStaffChainDamagePercentSkill: 50,
+      stormStaffMaxAdditionalBounces: 2,
+      stormStaffSingleTargetExplosionPercentIntelligence: 60,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說盔", "傳說")?.effects).toMatchObject({
+      stormHelmetHealPercent: 20,
+      stormHelmetGuaranteedCritAttacks: 3,
+    });
+    expect(getEquipmentSpecialAbility("風暴劍魂·傳說徽記", "傳說")?.effects).toMatchObject({
+      stormAmuletProcChancePercent: 25,
+      stormAmuletAttackBonusPercent: 8,
+      stormAmuletMaxStacks: 3,
+      stormAmuletDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("蒼龍天命·傳說護腿", "傳說")?.effects).toMatchObject({
+      azureDragonLeggingsCritRateBonusOnDodgePercent: 10,
+      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 30,
+    });
+    expect(getEquipmentSpecialAbility("蒼龍天命·傳說徽記", "傳說")?.effects).toMatchObject({
+      azureDragonAmuletDamageStatMultiplier: 1.5,
+      azureDragonAmuletHealChancePercent: 25,
+      azureDragonAmuletHealMaxHealthPercent: 3,
+    });
+  });
+
   it("assigns the requested unique passives to all six mythic chest armors", () => {
     const cases = [
       ["創世者·不朽聖軀", "genesis-immortal-chest", { genesisBodyHealPercent: 20, genesisBodyInvulnerabilityTurns: 1 }],
-      ["虛空之主·無形影甲", "void-phase-chest", { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownRefreshIntervalMs: 2000 }],
-      ["全知者·元素起源法袍", "omniscient-elemental-chest", { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 60 }],
-      ["滅世巨神·永恆堡壘 (極品)", "eternal-fortress-chest", { eternalFortressDamageReductionPercentPerStack: 3, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 20 }],
-      ["末日狂刃·屠戮胸甲 (極品)", "slaying-armor-chest", { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 10 }],
+      ["虛空之主·無形影甲", "void-phase-chest", { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownReductionCooldownTurns: 3 }],
+      ["全知者·元素起源法袍", "omniscient-elemental-chest", { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 35 }],
+      ["滅世巨神·永恆堡壘 (極品)", "eternal-fortress-chest", { eternalFortressDamageReductionPercentPerStack: 2, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 10 }],
+      ["末日狂刃·屠戮胸甲 (極品)", "slaying-armor-chest", { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 5 }],
       ["創星神鎧", "star-creation-chest", { starCreationIntervalTurns: 3, starCreationDefenseDamagePercent: 40, starCreationStrengthDamagePercent: 30, starCreationHealingPercent: 5 }],
     ] as const;
     for (const [name, abilityId, effects] of cases) {
