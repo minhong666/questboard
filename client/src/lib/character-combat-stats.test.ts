@@ -8,37 +8,37 @@ import {
 import { GAME_RULES } from "./game-rules";
 
 describe("attribute-based combat damage", () => {
-  it("uses 0.5 physical damage per strength point", () => {
-    expect(GAME_RULES.combat.physicalDamagePerStrengthPoint).toBe(0.5);
+  it("uses 1 physical damage per strength point", () => {
+    expect(GAME_RULES.combat.physicalDamagePerStrengthPoint).toBe(1);
     expect(
       getPhysicalAttackDamage({ strength: 20, defense: 0, intelligence: 80 })
-    ).toBe(10);
-    expect(
-      getPhysicalAttackDamage({ strength: 40, defense: 0, intelligence: 0 })
     ).toBe(20);
     expect(
-      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "warrior")
-    ).toBe(10);
-  });
-
-  it("uses 0.5 magic damage per intelligence point for mages only", () => {
-    expect(GAME_RULES.combat.magicDamagePerIntelligencePoint).toBe(0.5);
-    expect(
-      getMagicAttackDamage({ strength: 0, defense: 0, intelligence: 20 })
-    ).toBe(10);
-    expect(
-      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "mage")
+      getPhysicalAttackDamage({ strength: 40, defense: 0, intelligence: 0 })
     ).toBe(40);
     expect(
-      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "archer")
-    ).toBe(10);
+      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "warrior")
+    ).toBe(20);
   });
 
-  it("reduces damage by 0.5 per defense point", () => {
-    expect(GAME_RULES.combat.damageReductionPerDefensePoint).toBe(0.5);
-    expect(getDefenseReduction(20)).toBe(10);
-    expect(getDefenseReduction(21)).toBe(10);
-    expect(getDefenseReduction(22)).toBe(11);
+  it("uses 1 magic damage per intelligence point for mages only", () => {
+    expect(GAME_RULES.combat.magicDamagePerIntelligencePoint).toBe(1);
+    expect(
+      getMagicAttackDamage({ strength: 0, defense: 0, intelligence: 20 })
+    ).toBe(20);
+    expect(
+      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "mage")
+    ).toBe(80);
+    expect(
+      getAttackDamage({ strength: 20, defense: 0, intelligence: 80 }, "archer")
+    ).toBe(20);
+  });
+
+  it("reduces damage by 1 per defense point", () => {
+    expect(GAME_RULES.combat.damageReductionPerDefensePoint).toBe(1);
+    expect(getDefenseReduction(20)).toBe(20);
+    expect(getDefenseReduction(21)).toBe(21);
+    expect(getDefenseReduction(22)).toBe(22);
   });
 
   it("treats invalid or negative attributes as zero", () => {

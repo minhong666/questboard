@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "questboard-save" as const;
-export const CURRENT_SAVE_SCHEMA_VERSION = 2 as const;
+export const CURRENT_SAVE_SCHEMA_VERSION = 3 as const;
 
 export type SaveArchive = {
   format: typeof SAVE_FORMAT;
@@ -7,9 +7,9 @@ export type SaveArchive = {
   savedAt: number;
   profiles: unknown[];
   activeProfileId: string | null;
+  globalPermanentStatAchievementIds: string[];
   boardSize: 3 | 4 | 5;
   discoveredEquipmentNames: string[];
-  sharedAchievementClaimedIds: string[];
   notificationSettings: unknown;
   backgroundThemeId: string;
 };
@@ -53,12 +53,12 @@ function migrateToCurrent(value: unknown): SaveArchive {
       typeof source.activeProfileId === "string"
         ? source.activeProfileId
         : null,
+    globalPermanentStatAchievementIds: normalizeStringArray(
+      source.globalPermanentStatAchievementIds
+    ),
     boardSize: normalizeBoardSize(source.boardSize),
     discoveredEquipmentNames: normalizeStringArray(
       source.discoveredEquipmentNames
-    ),
-    sharedAchievementClaimedIds: normalizeStringArray(
-      source.sharedAchievementClaimedIds
     ),
     notificationSettings: source.notificationSettings ?? null,
     backgroundThemeId:

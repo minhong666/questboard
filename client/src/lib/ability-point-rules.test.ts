@@ -11,9 +11,9 @@ import { GAME_RULES } from "./game-rules";
 
 describe("ability point balance rules", () => {
   it("awards three points per level and increases each non-health attribute by one", () => {
-    expect(GAME_RULES.combat.physicalDamagePerStrengthPoint).toBe(0.5);
-    expect(GAME_RULES.combat.magicDamagePerIntelligencePoint).toBe(0.5);
-    expect(GAME_RULES.combat.damageReductionPerDefensePoint).toBe(0.5);
+    expect(GAME_RULES.combat.physicalDamagePerStrengthPoint).toBe(1);
+    expect(GAME_RULES.combat.magicDamagePerIntelligencePoint).toBe(1);
+    expect(GAME_RULES.combat.damageReductionPerDefensePoint).toBe(1);
     expect(GAME_RULES.progression.abilityPointsPerLevel).toBe(3);
     expect(GAME_RULES.abilityPoints.combatEffectivenessPercent).toBe(50);
     expect(ABILITY_POINT_EFFECTIVENESS).toBe(0.5);

@@ -5,7 +5,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { lazy, Suspense } from "react";
 
-const Home = lazy(() => import("./pages/Home"));
+// The home route is the app's primary entry point. Start loading it while the
+// app shell initializes instead of waiting for the first route render.
+const homePage = import("./pages/Home");
+const Home = lazy(() => homePage);
 
 function Router() {
   // make sure to consider if you need authentication for certain routes

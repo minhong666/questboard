@@ -21,6 +21,7 @@ export type AchievementDefinition = {
   category: "任務" | "成長" | "專注" | "戰鬥" | "收藏";
   goal: number;
   rewardCoins: number;
+  rewardAbilityPoints?: number;
   rewardSkillPoints?: number;
   icon: string;
   getValue: (context: AchievementContext) => number;
@@ -36,11 +37,46 @@ export const TITLE_ACHIEVEMENT_IDS = new Set([
   "milestone-streak-180",
   "milestone-monsters-200",
   "milestone-loot-50",
-  "milestone-skills-24",
   "milestone-upgrades-50",
   "milestone-level-75",
   "milestone-coins-25000",
 ]);
+
+/** These achievements grant +1 to all four attributes, globally once per ID. */
+export const GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS = [
+  "ending",
+  "milestone-tasks-1000",
+  "milestone-tasks-500",
+  "milestone-xp-25000",
+  "milestone-xp-50000",
+  "milestone-focus-300",
+  "milestone-streak-180",
+  "milestone-monsters-200",
+  "milestone-level-50",
+  "milestone-level-75",
+] as const;
+
+const GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET = new Set<string>(
+  GLOBAL_PERMANENT_STAT_ACHIEVEMENT_IDS
+);
+
+export function isGlobalPermanentStatAchievement(achievementId: string) {
+  return GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET.has(achievementId);
+}
+
+export function normalizeGlobalPermanentStatAchievementIds(value: unknown) {
+  return Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string =>
+              typeof id === "string" &&
+              GLOBAL_PERMANENT_STAT_ACHIEVEMENT_ID_SET.has(id)
+          )
+        ),
+      ]
+    : [];
+}
 
 const integerProgress = (value: number, goal: number) => `${Math.min(value, goal)} / ${goal}`;
 const minutesProgress = (value: number, goal: number) =>
@@ -64,6 +100,7 @@ type MilestoneSeries = {
   getValue: (context: AchievementContext) => number;
   formatProgress: AchievementDefinition["formatProgress"];
   rewardCoins: number[];
+  rewardAbilityPoints?: (number | undefined)[];
   rewardSkillPoints?: (number | undefined)[];
 };
 
@@ -76,6 +113,7 @@ function createMilestoneSeries(series: MilestoneSeries): AchievementDefinition[]
     category: series.category,
     goal,
     rewardCoins: series.rewardCoins[index],
+    rewardAbilityPoints: series.rewardAbilityPoints?.[index],
     rewardSkillPoints: series.rewardSkillPoints?.[index],
     icon: series.icon,
     getValue: series.getValue,
@@ -90,19 +128,21 @@ export const isTitleAchievement = (achievement: AchievementDefinition) =>
   TITLE_ACHIEVEMENT_IDS.has(achievement.id);
 
 export function getAchievementClaimRewards(
-  achievement: Pick<AchievementDefinition, "rewardCoins" | "rewardSkillPoints">
+  achievement: Pick<
+    AchievementDefinition,
+    "rewardCoins" | "rewardAbilityPoints" | "rewardSkillPoints"
+  >
 ) {
   return {
     coins: Math.max(0, Math.floor(achievement.rewardCoins)),
+    abilityPoints: Math.max(0, Math.floor(achievement.rewardAbilityPoints ?? 0)),
     skillUpgradePoints: Math.max(0, Math.floor(achievement.rewardSkillPoints ?? 0)),
   };
 }
 
 export function getAchievementStatBonus(claimedIds: string[]) {
-  const claimed = new Set(claimedIds);
-  const permanentBonus = ACHIEVEMENTS.filter(
-    achievement =>
-      claimed.has(achievement.id) && !TITLE_ACHIEVEMENT_IDS.has(achievement.id)
+  const permanentBonus = normalizeGlobalPermanentStatAchievementIds(
+    claimedIds
   ).length;
   return {
     health: permanentBonus,
@@ -122,8 +162,9 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "個任務",
     getValue: context => context.completedTasks,
     formatProgress: integerProgress,
-    rewardCoins: [180, 240, 320, 450, 650],
-    rewardSkillPoints: [undefined, 1, undefined, 2, 3],
+    rewardCoins: [100, 250, 500, 800, 1000],
+    rewardSkillPoints: [undefined, undefined, undefined, undefined, 3],
+    rewardAbilityPoints: [undefined, 1, undefined, 2, 35],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-xp",
@@ -134,8 +175,8 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: " XP",
     getValue: context => context.totalXp,
     formatProgress: integerProgress,
-    rewardCoins: [180, 240, 330, 480, 700],
-    rewardSkillPoints: [undefined, 1, 1, 2, 3],
+    rewardCoins: [100, 200, 300, 500, 700],
+    rewardAbilityPoints: [undefined, undefined, 1, 2, 3],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-focus",
@@ -146,8 +187,8 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "分鐘專注",
     getValue: context => Math.floor(context.timerSeconds / 60),
     formatProgress: minutesCountProgress,
-    rewardCoins: [160, 220, 300, 430, 620],
-    rewardSkillPoints: [undefined, 1, undefined, 2, 3],
+    rewardCoins: [50, 100, 150, 200, 300],
+    rewardAbilityPoints: [undefined, undefined, undefined, 1, 3],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-streak",
@@ -158,8 +199,8 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "天連勝",
     getValue: context => context.streak,
     formatProgress: daysProgress,
-    rewardCoins: [220, 300, 420, 580, 850],
-    rewardSkillPoints: [1, undefined, 2, 3, 4],
+    rewardCoins: [150, 250, 350, 600, 2000],
+    rewardAbilityPoints: [undefined, undefined, 1, 3, 4],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-monsters",
@@ -170,8 +211,8 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "隻魔物",
     getValue: context => context.defeatedMonsters,
     formatProgress: integerProgress,
-    rewardCoins: [180, 260, 360, 520, 780],
-    rewardSkillPoints: [undefined, 1, 1, 2, 3],
+    rewardCoins: [50, 150, 200, 350, 500],
+    rewardAbilityPoints: [undefined, undefined, undefined, 2, 3],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-loot",
@@ -182,20 +223,7 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "件戰利品",
     getValue: context => context.inventoryItems,
     formatProgress: integerProgress,
-    rewardCoins: [180, 250, 340, 480, 720],
-    rewardSkillPoints: [undefined, 1, undefined, 2, 3],
-  }),
-  ...createMilestoneSeries({
-    prefix: "milestone-skills",
-    names: ["技能研習者", "技能專家", "技能大師", "全系通曉", "技能宗師"],
-    category: "收藏",
-    icon: "zap",
-    goals: [8, 12, 16, 20, 24],
-    unit: "項已解鎖技能",
-    getValue: context => context.unlockedSkills,
-    formatProgress: integerProgress,
-    rewardCoins: [200, 280, 380, 540, 800],
-    rewardSkillPoints: [1, undefined, 2, 2, 4],
+    rewardCoins: [50, 80, 120, 150, 200],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-upgrades",
@@ -206,7 +234,7 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "級技能升級",
     getValue: context => context.skillUpgradeLevels,
     formatProgress: integerProgress,
-    rewardCoins: [180, 250, 350, 500, 760],
+    rewardCoins: [100, 200, 300, 400, 500],
     rewardSkillPoints: [undefined, 1, 1, 2, 3],
   }),
   ...createMilestoneSeries({
@@ -218,8 +246,7 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     unit: "級角色等級",
     getValue: context => context.playerLevel ?? 0,
     formatProgress: levelProgress,
-    rewardCoins: [180, 260, 380, 600, 900],
-    rewardSkillPoints: [undefined, 1, 2, 3, 5],
+    rewardCoins: [100, 200, 380, 500, 900],
   }),
   ...createMilestoneSeries({
     prefix: "milestone-coins",
@@ -231,7 +258,6 @@ const EXTRA_ACHIEVEMENTS: AchievementDefinition[] = [
     getValue: context => context.coins ?? 0,
     formatProgress: coinsProgress,
     rewardCoins: [150, 220, 320, 500, 800],
-    rewardSkillPoints: [undefined, 1, undefined, 2, 4],
   }),
 ];
 
@@ -253,8 +279,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "累積完成 20 個任務。",
     category: "任務",
     goal: 20,
-    rewardCoins: 120,
-    rewardSkillPoints: 1,
+    rewardCoins: 50,
     icon: "check",
     getValue: context => context.completedTasks,
     formatProgress: integerProgress,
@@ -265,7 +290,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "累積獲得 1,000 XP。",
     category: "成長",
     goal: 1000,
-    rewardCoins: 100,
+    rewardCoins: 50,
     icon: "sparkles",
     getValue: context => context.totalXp,
     formatProgress: integerProgress,
@@ -276,8 +301,8 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "透過事務計時累積 60 分鐘。",
     category: "專注",
     goal: 60,
-    rewardCoins: 80,
-    rewardSkillPoints: 1,
+    rewardCoins: 50,
+    rewardAbilityPoints: 1,
     icon: "clock",
     getValue: context => context.timerSeconds,
     formatProgress: minutesProgress,
@@ -288,7 +313,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "維持 7 天連勝。",
     category: "成長",
     goal: 7,
-    rewardCoins: 120,
+    rewardCoins: 100,
     icon: "flame",
     getValue: context => context.streak,
     formatProgress: daysProgress,
@@ -299,7 +324,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "擊敗 3 隻不同的魔物。",
     category: "戰鬥",
     goal: 3,
-    rewardCoins: 100,
+    rewardCoins: 30,
     icon: "skull",
     getValue: context => context.defeatedMonsters,
     formatProgress: integerProgress,
@@ -322,7 +347,8 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "完成第一次技能升級。",
     category: "成長",
     goal: 1,
-    rewardCoins: 50,
+    rewardCoins: 0,
+    rewardSkillPoints: 1,
     icon: "award",
     getValue: context => context.skillUpgradeLevels,
     formatProgress: integerProgress,
@@ -333,7 +359,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: "收集 5 件戰利品或裝備。",
     category: "收藏",
     goal: 5,
-    rewardCoins: 100,
+    rewardCoins: 50,
     icon: "gift",
     getValue: context => context.inventoryItems,
     formatProgress: integerProgress,

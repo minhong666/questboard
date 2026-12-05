@@ -11,6 +11,7 @@ export type TargetableMonsterStatus = {
 
 export type WeaponPassiveBattleState = {
   ironGuardStacks: number;
+  ironGuardStackTurns: number[];
   moonstringArrowReady: boolean;
   enemyAccuracyReductionNextPercent: number;
   nextEnemyAttackDodgeBonusPercent: number;
@@ -39,6 +40,7 @@ export type WeaponTimedBuffBonuses = {
 
 export const INITIAL_WEAPON_PASSIVE_BATTLE_STATE: WeaponPassiveBattleState = {
   ironGuardStacks: 0,
+  ironGuardStackTurns: [],
   moonstringArrowReady: false,
   enemyAccuracyReductionNextPercent: 0,
   nextEnemyAttackDodgeBonusPercent: 0,
