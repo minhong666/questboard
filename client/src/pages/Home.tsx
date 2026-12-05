@@ -136,6 +136,8 @@ import {
   resolveAstralEnergyAction,
   getStarCoreShieldGain,
   expireStarCoreShieldAtTurnEnd,
+  canTriggerVoidPhaseCooldownReduction,
+  reduceSkillCooldownsByTurns,
   resolveStarCoreShieldDamage,
   resolveDivineShieldDamage,
   resolveDodgeCounterState,
@@ -463,7 +465,7 @@ type BattleState = {
   mythicHelmetAweTurnsRemaining?: number;
   genesisChestReviveUsed?: boolean;
   genesisChestInvulnerabilityTurnsRemaining?: number;
-  voidChestLastCooldownRefreshAt?: number;
+  voidChestLastCooldownReductionTurn?: number;
   omniscientChestStacks?: number;
   eternalFortressRockStacks?: number;
   starCreationGlowTurnsRemaining?: number;
@@ -5883,7 +5885,6 @@ export default function Home() {
       mythicHelmetAweTurnsRemaining: 0,
       genesisChestReviveUsed: false,
       genesisChestInvulnerabilityTurnsRemaining: 0,
-      voidChestLastCooldownRefreshAt: 0,
       omniscientChestStacks: 0,
       eternalFortressRockStacks: 0,
       starCreationGlowTurnsRemaining: 0,
@@ -6039,7 +6040,7 @@ export default function Home() {
         selectedSkill &&
         !actionLocked &&
         rollPercentChance(
-          helmetAbility.effects.omniscientSkillRefreshChancePercent ?? 35
+          helmetAbility.effects.omniscientSkillRefreshChancePercent ?? 20
         )
     );
     const mythicFrenzyStacks =
@@ -6049,7 +6050,7 @@ export default function Home() {
             Math.floor(
               ((battleAbilities.health - battle.playerHealth) * 100) /
                 battleAbilities.health /
-                (helmetAbility.effects.bloodFrenzyLifeLossStepPercent ?? 10)
+                (helmetAbility.effects.bloodFrenzyLifeLossStepPercent ?? 15)
             )
           )
         : 0;
@@ -6762,15 +6763,15 @@ export default function Home() {
         : 0) +
       mythicCalibrationStacks *
         (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10) +
-      mythicFrenzyStacks *
-        (helmetAbility?.effects.bloodFrenzyDamagePerStepPercent ?? 5) +
       (omniscientVisionTriggered
-        ? (helmetAbility?.effects.omniscientSkillDamageBonusPercent ?? 30)
+        ? (helmetAbility?.effects.omniscientSkillDamageBonusPercent ?? 15)
         : 0);
     const physicalDamageBonusPercent =
       damageType === "物理"
         ? activeChestEffects.physicalDamageBonusPercent +
-          activeLeggingsEffects.physicalDamageBonusPercent
+          activeLeggingsEffects.physicalDamageBonusPercent +
+          mythicFrenzyStacks *
+            (helmetAbility?.effects.bloodFrenzyDamagePerStepPercent ?? 5)
         : 0;
     const frozenTargetDamageBonusPercent =
       damageType === "魔法" &&
@@ -8275,8 +8276,10 @@ export default function Home() {
     const helmetLifestealPercent =
       activeHelmetEffects.lifestealPercent +
       (battleActiveLegendarySetBonuses.asura ? 20 : 0) +
-      mythicFrenzyStacks *
-        (helmetAbility?.effects.bloodFrenzyLifestealPerStepPercent ?? 6) +
+      (damageType === "物理"
+        ? mythicFrenzyStacks *
+          (helmetAbility?.effects.bloodFrenzyLifestealPerStepPercent ?? 5)
+        : 0) +
       (actualDamageDealt > 0 ? pendingAttackLifestealPercent : 0);
     const helmetLifestealHealing =
       actualDamageDealt > 0
@@ -8284,7 +8287,7 @@ export default function Home() {
         : 0;
     const lifestealHealing = helmetLifestealHealing;
     const slayingArmorHealing = chestAbility?.id === "slaying-armor-chest" && actualDamageDealt > 0
-      ? Math.floor(actualDamageDealt * ((chestAbility.effects.slayingArmorLifestealPercent ?? 10) / 100))
+      ? Math.floor(actualDamageDealt * ((chestAbility.effects.slayingArmorLifestealPercent ?? 5) / 100))
       : 0;
     const starCreationHealing = starCreationDamageApplied > 0
       ? Math.floor(starCreationDamageApplied * ((chestAbility?.effects.starCreationHealingPercent ?? 5) / 100))
@@ -8892,13 +8895,20 @@ export default function Home() {
         : Math.random() < effectivePlayerDodgeRate / 100;
     const playerEvadedBeforeLethalCheck =
       playerDodges || galeSetEvasionTriggered;
-    const voidPhaseRefreshAt = Date.now();
-    const voidPhaseRefreshTriggered = Boolean(
-      chestAbility?.id === "void-phase-chest" && playerEvadedBeforeLethalCheck &&
-      voidPhaseRefreshAt - (battle.voidChestLastCooldownRefreshAt ?? 0) >= (chestAbility.effects.voidArmorCooldownRefreshIntervalMs ?? 2000)
+    const voidPhaseCooldownReductionTriggered = Boolean(
+      chestAbility?.id === "void-phase-chest" &&
+        playerEvadedBeforeLethalCheck &&
+        canTriggerVoidPhaseCooldownReduction(
+          battle.turn,
+          battle.voidChestLastCooldownReductionTurn,
+          chestAbility.effects.voidArmorCooldownReductionCooldownTurns ?? 3
+        )
     );
-    if (voidPhaseRefreshTriggered) {
-      for (const skill of activeCombatSkills) nextSkillCooldowns[skill.id] = 0;
+    if (voidPhaseCooldownReductionTriggered) {
+      Object.assign(
+        nextSkillCooldowns,
+        reduceSkillCooldownsByTurns(nextSkillCooldowns, 1)
+      );
     }
     const monsterCritical =
       !statusTick.frozen &&
@@ -8967,8 +8977,8 @@ export default function Home() {
             incomingBaseDamage - getDefenseReduction(effectivePlayerDefense)
           );
     const fortressReductionPercent = chestAbility?.id === "eternal-fortress-chest"
-      ? eternalFortressRockStacksForTurn * (chestAbility.effects.eternalFortressDamageReductionPercentPerStack ?? 3) +
-        (eternalFortressRockStacksForTurn >= (chestAbility.effects.eternalFortressMaxStacks ?? 10) ? (chestAbility.effects.eternalFortressMaxStackDamageReductionPercent ?? 20) : 0)
+      ? eternalFortressRockStacksForTurn * (chestAbility.effects.eternalFortressDamageReductionPercentPerStack ?? 2) +
+        (eternalFortressRockStacksForTurn >= (chestAbility.effects.eternalFortressMaxStacks ?? 10) ? (chestAbility.effects.eternalFortressMaxStackDamageReductionPercent ?? 10) : 0)
       : 0;
     const equipmentResistancePercent = monsterUsesSkill
       ? activeHelmetEffects.magicResistancePercent + fortressReductionPercent +
@@ -9052,7 +9062,7 @@ export default function Home() {
       getCappedDamageReductionMultiplier([
         incomingDamageReductionPercent,
         helmetAbility?.id === "titan-awe"
-          ? (helmetAbility.effects.titanAweCritDamageReductionPercent ?? 80)
+          ? (helmetAbility.effects.titanAweCritDamageReductionPercent ?? 50)
           : 0,
       ]);
     const buffReducedDamage =
@@ -9644,7 +9654,7 @@ export default function Home() {
         : 0) +
       (battleMoonStalkerTwoPieceActive && playerEvaded ? 10 : 0) +
       (helmetAbility?.id === "void-gaze" && playerEvaded
-        ? (helmetAbility.effects.voidGazeDefensePiercePercent ?? 25)
+        ? (helmetAbility.effects.voidGazeDefensePiercePercent ?? 15)
         : 0);
     const nextAttackDamageBonusPercent =
       nextDodgeCounterState.damageBonusPercent +
@@ -9949,7 +9959,7 @@ export default function Home() {
             `【${chestAbility?.name}】龍鎧反震：敵人造成傷害 -${chestAbility?.effects.azureDragonEnemyDamageReductionPercent ?? 15}%、防禦 -${chestAbility?.effects.azureDragonEnemyDefenseReductionPercent ?? 10}%`,
           ]
         : []),
-      ...(voidPhaseRefreshTriggered ? [`【${chestAbility?.name}】相位轉移刷新所有技能冷卻。`] : []),
+      ...(voidPhaseCooldownReductionTriggered ? [`【${chestAbility?.name}】相位轉移使所有技能冷卻減少 1 回合。`] : []),
       ...(genesisChestReviveTriggered ? [`【${chestAbility?.name}】不朽神格觸發：恢復 ${playerHealth} 生命、清除負面狀態並獲得 1 回合無敵。`] : []),
       ...(chestAbility?.id === "eternal-fortress-chest" ? [`【${chestAbility.name}】岩甲 ${Math.min(chestAbility.effects.eternalFortressMaxStacks ?? 10, eternalFortressRockStacksForTurn + (finalIncomingDamageTaken > 0 ? 1 : 0))}/${chestAbility.effects.eternalFortressMaxStacks ?? 10} 層。`] : []),
       ...(dawnWardenShieldTriggered
@@ -10196,7 +10206,7 @@ export default function Home() {
           playerStatuses: genesisChestReviveTriggered ? [] : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))
@@ -10313,7 +10323,7 @@ export default function Home() {
         playerStatuses: genesisChestReviveTriggered ? [] : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))
@@ -10502,7 +10512,7 @@ export default function Home() {
           : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: timeReversalTriggered ? 0 : genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: timeReversalTriggered ? 0 : chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))

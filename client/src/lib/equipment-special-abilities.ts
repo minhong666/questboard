@@ -397,7 +397,7 @@ export type EquipmentSpecialAbilityEffects = {
   genesisBodyHealPercent?: number;
   genesisBodyInvulnerabilityTurns?: number;
   voidArmorDodgeRateBonusPercent?: number;
-  voidArmorCooldownRefreshIntervalMs?: number;
+  voidArmorCooldownReductionCooldownTurns?: number;
   omniscientChestSkillDamageBonusPerStackPercent?: number;
   omniscientChestMaxStacks?: number;
   omniscientChestNextSkillTrueDamagePercent?: number;
@@ -527,23 +527,23 @@ const legendaryAbilities: Partial<
   },
   "void-gaze": {
     id: "void-gaze", name: "虛空凝視",
-    description: "成功閃避敵人攻擊後，下一次普通攻擊或技能必定暴擊，並無視目標 25% 物理與魔法防禦。",
-    effects: { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 25 },
+    description: "成功閃避敵人攻擊後，下一次普通攻擊或技能必定暴擊，並無視目標 15% 物理與魔法防禦。",
+    effects: { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 15 },
   },
   "omniscient-vision": {
     id: "omniscient-vision", name: "全知視界",
-    description: "施放技能時有 35% 機率刷新冷卻，並使該次技能傷害提升 30%。",
-    effects: { omniscientSkillRefreshChancePercent: 35, omniscientSkillDamageBonusPercent: 30 },
+    description: "施放技能時有 20% 機率刷新該技能冷卻，並使該次技能傷害提升 15%。",
+    effects: { omniscientSkillRefreshChancePercent: 20, omniscientSkillDamageBonusPercent: 15 },
   },
   "titan-awe": {
     id: "titan-awe", name: "泰坦威壓",
-    description: "受到暴擊時，使該次暴擊傷害降低 80%，並降低敵人攻擊 15%，持續 3 回合。",
-    effects: { titanAweCritDamageReductionPercent: 80, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 },
+    description: "受到暴擊時，使該次暴擊傷害降低 50%，並降低敵人攻擊 15%，持續 3 回合。",
+    effects: { titanAweCritDamageReductionPercent: 50, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 },
   },
   "blood-god-frenzy": {
     id: "blood-god-frenzy", name: "嗜血狂熱",
-    description: "每損失 10% 最大生命值，獲得 6% 物理吸血與 5% 物理傷害加成，最高 5 層。",
-    effects: { bloodFrenzyLifeLossStepPercent: 10, bloodFrenzyLifestealPerStepPercent: 6, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 },
+    description: "每損失 15% 最大生命值，獲得 5% 物理吸血與 5% 物理傷害加成，最高 5 層。",
+    effects: { bloodFrenzyLifeLossStepPercent: 15, bloodFrenzyLifestealPerStepPercent: 5, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 },
   },
   "myriad-cosmos": {
     id: "myriad-cosmos", name: "萬象森羅",
@@ -1074,23 +1074,23 @@ const legendaryAbilities: Partial<
   },
   "void-phase-chest": {
     id: "void-phase-chest", name: "相位轉移",
-    description: "閃避率提高 10%；成功閃避時刷新所有技能冷卻（每 2 秒最多觸發一次）。",
-    effects: { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownRefreshIntervalMs: 2000 },
+    description: "閃避率提高 10%；成功閃避時使所有技能冷卻減少 1 回合（每 3 回合最多觸發一次）。",
+    effects: { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownReductionCooldownTurns: 3 },
   },
   "omniscient-elemental-chest": {
     id: "omniscient-elemental-chest", name: "元素共鳴",
-    description: "施放技能獲得 1 層元素共鳴，每層技能傷害 +8%，最多 3 層；滿層後下一個傷害技能追加相當於該技能傷害 60% 的真實傷害。",
-    effects: { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 60 },
+    description: "施放技能獲得 1 層元素共鳴，每層技能傷害 +8%，最多 3 層；滿層後下一個傷害技能追加相當於該技能傷害 35% 的真實傷害。",
+    effects: { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 35 },
   },
   "eternal-fortress-chest": {
     id: "eternal-fortress-chest", name: "不動如山",
-    description: "每回合及受到傷害時獲得 1 層岩甲；每層使物理與魔法減傷 +3%，最多 10 層，滿層時額外減傷 20%。",
-    effects: { eternalFortressDamageReductionPercentPerStack: 3, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 20 },
+    description: "每回合及受到傷害時獲得 1 層岩甲；每層使物理與魔法減傷 +2%，最多 10 層，滿層時額外減傷 10%。",
+    effects: { eternalFortressDamageReductionPercentPerStack: 2, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 10 },
   },
   "slaying-armor-chest": {
     id: "slaying-armor-chest", name: "血肉獻祭",
-    description: "每回合損失最大生命值 8%；攻擊額外造成最大生命值 5% 的物理傷害，命中後恢復該次攻擊傷害的 10%。",
-    effects: { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 10 },
+    description: "每回合損失最大生命值 8%；攻擊額外造成最大生命值 5% 的物理傷害，命中後恢復該次攻擊傷害的 5%。",
+    effects: { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 5 },
   },
   "star-creation-chest": {
     id: "star-creation-chest", name: "星辰力場",
@@ -1530,6 +1530,31 @@ export function resolveDodgeCounterState(
   return attackConnected
     ? { guaranteedCrit: false, damageBonusPercent: 0 }
     : previousState;
+}
+
+export function canTriggerVoidPhaseCooldownReduction(
+  currentTurn: number,
+  lastTriggeredTurn: number | undefined,
+  cooldownTurns: number
+): boolean {
+  return (
+    currentTurn >= 1 &&
+    (lastTriggeredTurn === undefined ||
+      currentTurn - lastTriggeredTurn >= Math.max(1, cooldownTurns))
+  );
+}
+
+export function reduceSkillCooldownsByTurns(
+  cooldowns: Record<string, number>,
+  turnsToReduce: number
+): Record<string, number> {
+  const reduction = Math.max(0, Math.floor(turnsToReduce));
+  return Object.fromEntries(
+    Object.entries(cooldowns).map(([skillId, turnsRemaining]) => [
+      skillId,
+      Math.max(0, turnsRemaining - reduction),
+    ])
+  );
 }
 
 export function resolveGaleStackCount(

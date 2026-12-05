@@ -4,6 +4,7 @@ import { capCombinedDamageModifierPercent } from "./combat-damage-modifiers";
 import { parseLootItem } from "./loot";
 import {
   advanceAsuraCritStackTurns,
+  canTriggerVoidPhaseCooldownReduction,
   calculateAzureDragonAmuletBaseDamage,
   expireStarCoreShieldAtTurnEnd,
   getSpacetimeReversalHeal,
@@ -20,6 +21,7 @@ import {
   resolveGaleStackCount,
   resolveLethalProtection,
   resolveNonStackingShield,
+  reduceSkillCooldownsByTurns,
   restoreStormPhoenixHealth,
   resolveShadowmoonLethalEvasion,
   resolveStarCoreShieldDamage,
@@ -71,19 +73,18 @@ describe("legendary helmet abilities", () => {
 
   it("assigns the requested passives to all six mythic helmets", () => {
     const mythicItems = [
-      ["創世者·秩序之冠", "law-calibration"],
-      ["虛空之主·終焉面具", "void-gaze"],
-      ["全知者·真理之冠", "omniscient-vision"],
-      ["滅世巨神·荒古重盔 (極品)", "titan-awe"],
-      ["末日狂刃·血神之面 (極品)", "blood-god-frenzy"],
-      ["萬象冠冕", "myriad-cosmos"],
+      ["創世者·秩序之冠", "law-calibration", { lawCalibrationIntervalTurns: 3, lawCalibrationStatBonusPercent: 10, lawCalibrationMaxStacks: 3 }],
+      ["虛空之主·終焉面具", "void-gaze", { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 15 }],
+      ["全知者·真理之冠", "omniscient-vision", { omniscientSkillRefreshChancePercent: 20, omniscientSkillDamageBonusPercent: 15 }],
+      ["滅世巨神·荒古重盔 (極品)", "titan-awe", { titanAweCritDamageReductionPercent: 50, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 }],
+      ["末日狂刃·血神之面 (極品)", "blood-god-frenzy", { bloodFrenzyLifeLossStepPercent: 15, bloodFrenzyLifestealPerStepPercent: 5, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 }],
+      ["萬象冠冕", "myriad-cosmos", { myriadShieldIntelligencePercent: 60, myriadShieldDamageReductionPercent: 15 }],
     ] as const;
 
-    for (const [name, staleAbilityId] of mythicItems) {
-      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(staleAbilityId);
-      expect(getEquipmentSpecialAbility(name, "神話", staleAbilityId)?.id).toBe(
-        staleAbilityId
-      );
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.id).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.effects).toMatchObject(effects);
     }
   });
 
@@ -801,6 +802,17 @@ describe("legendary chest armor abilities", () => {
     });
   });
 
+  it("reduces all skill cooldowns by one turn and rate-limits Phase Shift to once per three turns", () => {
+    expect(reduceSkillCooldownsByTurns({ fire: 3, ice: 1, wind: 0 }, 1)).toEqual({
+      fire: 2,
+      ice: 0,
+      wind: 0,
+    });
+    expect(canTriggerVoidPhaseCooldownReduction(1, undefined, 3)).toBe(true);
+    expect(canTriggerVoidPhaseCooldownReduction(3, 1, 3)).toBe(false);
+    expect(canTriggerVoidPhaseCooldownReduction(4, 1, 3)).toBe(true);
+  });
+
   it("adds one gale stack only after a successful dodge and caps at five", () => {
     expect(resolveGaleStackCount(0, false)).toBe(0);
     expect(resolveGaleStackCount(0, true)).toBe(1);
@@ -1364,10 +1376,10 @@ describe("Titan Bastion legendary passives", () => {
   it("assigns the requested unique passives to all six mythic chest armors", () => {
     const cases = [
       ["創世者·不朽聖軀", "genesis-immortal-chest", { genesisBodyHealPercent: 20, genesisBodyInvulnerabilityTurns: 1 }],
-      ["虛空之主·無形影甲", "void-phase-chest", { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownRefreshIntervalMs: 2000 }],
-      ["全知者·元素起源法袍", "omniscient-elemental-chest", { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 60 }],
-      ["滅世巨神·永恆堡壘 (極品)", "eternal-fortress-chest", { eternalFortressDamageReductionPercentPerStack: 3, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 20 }],
-      ["末日狂刃·屠戮胸甲 (極品)", "slaying-armor-chest", { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 10 }],
+      ["虛空之主·無形影甲", "void-phase-chest", { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownReductionCooldownTurns: 3 }],
+      ["全知者·元素起源法袍", "omniscient-elemental-chest", { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 35 }],
+      ["滅世巨神·永恆堡壘 (極品)", "eternal-fortress-chest", { eternalFortressDamageReductionPercentPerStack: 2, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 10 }],
+      ["末日狂刃·屠戮胸甲 (極品)", "slaying-armor-chest", { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 5 }],
       ["創星神鎧", "star-creation-chest", { starCreationIntervalTurns: 3, starCreationDefenseDamagePercent: 40, starCreationStrengthDamagePercent: 30, starCreationHealingPercent: 5 }],
     ] as const;
     for (const [name, abilityId, effects] of cases) {
