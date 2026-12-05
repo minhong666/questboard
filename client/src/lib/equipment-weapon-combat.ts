@@ -1,5 +1,13 @@
 import type { EquipmentSpecialAbilityId } from "./equipment-special-abilities";
 import type { SpecialSkillEffectType } from "./class-skills";
+import { getDefenseReduction } from "./character-combat-stats";
+import { applyMonsterResistanceToDamage } from "./monster-combat";
+
+export type TargetableMonsterStatus = {
+  targetMonsterMemberId?: string;
+  attackPowerReductionFlat?: number;
+  outgoingDamageReductionPercent?: number;
+};
 
 export type WeaponPassiveBattleState = {
   ironGuardStacks: number;
@@ -48,6 +56,137 @@ export function rollPercentChance(
   return chancePercent > 0 && randomValue < chancePercent / 100;
 }
 
+export function getMonsterStatusesForTarget<T extends TargetableMonsterStatus>(
+  statuses: T[] = [],
+  targetMonsterMemberId?: string
+): T[] {
+  return statuses.filter(
+    status =>
+      status.targetMonsterMemberId === undefined ||
+      status.targetMonsterMemberId === targetMonsterMemberId
+  );
+}
+
+export function getEffectiveMonsterAttackPower(
+  attackPower: number,
+  statuses: TargetableMonsterStatus[] = [],
+  targetMonsterMemberId?: string
+): number {
+  const stolenAttackPower = getMonsterStatusesForTarget(
+    statuses,
+    targetMonsterMemberId
+  ).reduce(
+    (total, status) => total + (status.attackPowerReductionFlat ?? 0),
+    0
+  );
+  return Math.max(1, attackPower - stolenAttackPower);
+}
+
+export function getMoonStalkerStolenAttackPower(
+  targetAttackPower: number,
+  stealPercent: number
+): number {
+  return Math.max(0, Math.round((targetAttackPower * stealPercent) / 100));
+}
+
+export function rollMoonStalkerCounter(
+  successfullyEvaded: boolean,
+  chancePercent: number,
+  randomValue = Math.random()
+): boolean {
+  return successfullyEvaded && rollPercentChance(chancePercent, randomValue);
+}
+
+export function calculateMoonStalkerCounterDamage(
+  strength: number,
+  damagePercentStrength: number,
+  targetDefense: number,
+  targetPhysicalResistancePercent: number,
+  priorSuccessfulCounters = 0,
+  bonusPercentPerSuccess = 5
+): number {
+  const counterMultiplierPercent =
+    damagePercentStrength + priorSuccessfulCounters * bonusPercentPerSuccess;
+  const rawDamage = Math.max(
+    1,
+    Math.round((strength * counterMultiplierPercent) / 100) -
+      getDefenseReduction(targetDefense)
+  );
+  return applyMonsterResistanceToDamage(
+    rawDamage,
+    targetPhysicalResistancePercent
+  );
+}
+
+export function calculateMoonStalkerDaggerBonusPhysicalDamage(
+  originalDamage: number,
+  bonusDamagePercent: number,
+  targetDefense: number,
+  defensePiercePercent: number,
+  targetPhysicalResistancePercent: number
+): number {
+  const baseBonusDamage = Math.round(
+    (originalDamage * bonusDamagePercent) / 100
+  );
+  if (baseBonusDamage <= 0) return 0;
+  const defenseReduction = getDefenseReduction(targetDefense);
+  const piercedDefenseReduction = getDefenseReduction(
+    targetDefense * (1 - defensePiercePercent / 100)
+  );
+  const damageAfterPierce = Math.max(
+    0,
+    baseBonusDamage - (defenseReduction - piercedDefenseReduction)
+  );
+  return damageAfterPierce > 0
+    ? applyMonsterResistanceToDamage(
+        damageAfterPierce,
+        targetPhysicalResistancePercent
+      )
+    : 0;
+}
+
+export function advanceShadowmoonStealthTurns(
+  currentTurns: number,
+  triggeredThisTurn: boolean,
+  durationTurns: number
+): number {
+  return triggeredThisTurn
+    ? Math.max(0, Math.floor(durationTurns) - 1)
+    : Math.max(0, Math.floor(currentTurns) - 1);
+}
+
+export function getDawnWardenBowSharedDamage(
+  baseDamage: number,
+  targetCount: number,
+  targetIndex: number,
+  bonusPerTargetPercent = 10,
+  maxBonusPercent = 30
+) {
+  const safeTargetCount = Math.max(1, Math.floor(targetCount));
+  const safeTargetIndex = Math.max(0, Math.floor(targetIndex));
+  const progressiveBonusPercent = Math.min(
+    Math.max(0, maxBonusPercent),
+    safeTargetIndex * Math.max(0, bonusPerTargetPercent)
+  );
+  return Math.round(
+    (baseDamage / safeTargetCount) * (1 + progressiveBonusPercent / 100)
+  );
+}
+
+export function shouldDawnWardenBowDistributeDamage(
+  isEquipped: boolean,
+  livingTargetCount: number
+) {
+  return isEquipped && Math.floor(livingTargetCount) > 1;
+}
+
+export function getDawnWardenSanctuaryDamage(
+  maxHealth: number,
+  damagePercent = 3
+) {
+  return Math.max(1, Math.floor((maxHealth * damagePercent) / 100));
+}
+
 export function isArcaneEchoEligibleSkill(
   weaponAbilityId: string | undefined,
   hasSelectedSkill: boolean,
@@ -86,6 +225,30 @@ export function addCappedStack(current: number, maximum: number) {
     Math.max(0, Math.floor(maximum)),
     Math.max(0, Math.floor(current)) + 1
   );
+}
+
+export function advanceIronGuardStacks(
+  currentTurns: number[] = [],
+  gainStack = false,
+  maxStacks = 2,
+  durationTurns = 3
+): number[] {
+  const remaining = currentTurns
+    .map(turns => Math.floor(turns) - 1)
+    .filter(turns => turns > 0)
+    .slice(0, Math.max(0, Math.floor(maxStacks)));
+  if (gainStack && remaining.length < Math.max(0, Math.floor(maxStacks))) {
+    remaining.push(Math.max(1, Math.floor(durationTurns)));
+  }
+  return remaining;
+}
+
+export function rollHunterCritStack(
+  chancePercent: number,
+  criticalHit: boolean,
+  randomValue = Math.random()
+): boolean {
+  return criticalHit && rollPercentChance(chancePercent, randomValue);
 }
 
 export function getWeaponTimedBuffBonuses(

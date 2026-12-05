@@ -273,10 +273,11 @@ export const legendaryWeaponAbilities: Partial<
     id: "moon-stalker-sword",
     name: "月刃突襲",
     description:
-      "成功閃避後以 120% 力量反擊，並使目標流血 3 回合（每回合反擊傷害 10%），受到治療降低 50%。",
+      "成功閃避後有 50% 機率以力量 60% 反擊；每次反擊成功，下次反擊傷害 +5%；使目標流血 3 回合，受到治療降低 50%。",
     effects: {
-      moonStalkerSwordCounterDamagePercentStrength: 120,
-      moonStalkerSwordBleedPercentCounterDamage: 10,
+      moonStalkerSwordCounterChancePercent: 50,
+      moonStalkerSwordCounterDamagePercentStrength: 60,
+      moonStalkerSwordCounterDamageBonusPerSuccessPercent: 5,
       moonStalkerSwordHealingReductionPercent: 50,
       moonStalkerEffectDurationTurns: 3,
     },
@@ -285,35 +286,36 @@ export const legendaryWeaponAbilities: Partial<
     id: "moon-stalker-dagger",
     name: "迅牙撕裂",
     description:
-      "暴擊時有 35% 機率追加一次相當於原傷害 50% 的物理傷害，並無視目標 15% 防禦。",
+      "暴擊時有 35% 機率追加一次相當於原傷害 25% 的物理傷害，並無視目標 10% 防禦。",
     effects: {
       moonStalkerDaggerDoubleStrikeChancePercent: 35,
-      moonStalkerDaggerBonusDamagePercent: 50,
-      moonStalkerDaggerDefensePiercePercent: 15,
+      moonStalkerDaggerBonusDamagePercent: 25,
+      moonStalkerDaggerDefensePiercePercent: 10,
     },
   },
   "moon-stalker-bow": {
     id: "moon-stalker-bow",
     name: "沙風獵殺",
     description:
-      "遠程暴擊時使所有敵人命中率降低 20%，並使自身接下來 3 次攻擊必定命中、暴擊率提高 10%。",
+      "遠程暴擊時使所有敵人命中率降低 20%，並使自身接下來 3 次攻擊無視閃避率、暴擊率提高 5%。",
     effects: {
       moonStalkerBowBlindAccuracyReductionPercent: 20,
+      moonStalkerBowBlindDurationTurns: 1,
       moonStalkerBowGuaranteedHits: 3,
-      moonStalkerBowCritRateBonusPercent: 10,
+      moonStalkerBowCritRateBonusPercent: 5,
     },
   },
   "moon-stalker-staff": {
     id: "moon-stalker-staff",
     name: "霜月凍結",
     description:
-      "技能命中時有 50% 機率凍結目標 2 回合，使其攻擊降低 20%、防禦提高 20%；自身後續傷害提高 30%，持續 2 回合。",
+      "技能命中時有 30% 機率使目標結霜 2 回合，攻擊降低 20%、防禦提高 20%；自身後續傷害提高 10%，持續 2 回合。",
     effects: {
-      moonStalkerStaffFreezeChancePercent: 50,
-      moonStalkerStaffFreezeDurationTurns: 2,
+      moonStalkerStaffFrostChancePercent: 30,
+      moonStalkerStaffFrostDurationTurns: 2,
       moonStalkerStaffEnemyDamageReductionPercent: 20,
       moonStalkerStaffEnemyDefenseBonusPercent: 20,
-      moonStalkerStaffBonusDamagePercent: 30,
+      moonStalkerStaffBonusDamagePercent: 10,
       moonStalkerEffectDurationTurns: 2,
     },
   },

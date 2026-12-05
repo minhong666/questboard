@@ -264,7 +264,6 @@ export type EquipmentSpecialAbilityEffects = {
   dawnWardenStaffDotDurationTurns?: number;
   dawnWardenStaffDamageReductionPercent?: number;
   moonStalkerEnemyAttackStealPercent?: number;
-  moonStalkerAttackBonusPercent?: number;
   moonStalkerCriticalDamageBonusPercent?: number;
   moonStalkerEffectDurationTurns?: number;
   moonStalkerDodgeHealMaxHealthPercent?: number;
@@ -273,20 +272,23 @@ export type EquipmentSpecialAbilityEffects = {
   moonStalkerStealthDamageTakenBonusPercent?: number;
   moonStalkerStealthDamageBonusPercent?: number;
   moonStalkerStealthDodgeBonusPercent?: number;
+  moonStalkerStealthDurationTurns?: number;
   moonStalkerMarkChancePercent?: number;
   moonStalkerMarkDefensePiercePercent?: number;
   moonStalkerMarkCritRateBonusPercent?: number;
+  moonStalkerSwordCounterChancePercent?: number;
   moonStalkerSwordCounterDamagePercentStrength?: number;
-  moonStalkerSwordBleedPercentCounterDamage?: number;
+  moonStalkerSwordCounterDamageBonusPerSuccessPercent?: number;
   moonStalkerSwordHealingReductionPercent?: number;
   moonStalkerDaggerDoubleStrikeChancePercent?: number;
   moonStalkerDaggerBonusDamagePercent?: number;
   moonStalkerDaggerDefensePiercePercent?: number;
   moonStalkerBowBlindAccuracyReductionPercent?: number;
+  moonStalkerBowBlindDurationTurns?: number;
   moonStalkerBowGuaranteedHits?: number;
   moonStalkerBowCritRateBonusPercent?: number;
-  moonStalkerStaffFreezeChancePercent?: number;
-  moonStalkerStaffFreezeDurationTurns?: number;
+  moonStalkerStaffFrostChancePercent?: number;
+  moonStalkerStaffFrostDurationTurns?: number;
   moonStalkerStaffEnemyDamageReductionPercent?: number;
   moonStalkerStaffEnemyDefenseBonusPercent?: number;
   moonStalkerStaffBonusDamagePercent?: number;
@@ -704,10 +706,9 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-vision",
     name: "夜魔視界",
     description:
-      "命中時竊取目標 10% 攻擊力並轉為自身攻擊加成，持續 3 回合；暴擊傷害提高 20%。",
+      "命中時竊取目標 5% 攻擊力並轉為自身攻擊加成，持續 3 回合；暴擊傷害提高 20%。",
     effects: {
-      moonStalkerEnemyAttackStealPercent: 10,
-      moonStalkerAttackBonusPercent: 10,
+      moonStalkerEnemyAttackStealPercent: 5,
       moonStalkerCriticalDamageBonusPercent: 20,
       moonStalkerEffectDurationTurns: 3,
     },
@@ -716,10 +717,10 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-chest",
     name: "深淵護體",
     description:
-      "成功閃避時恢復最大生命值的 3%，並獲得持續 1 回合、使下一次受傷降低 30% 的暗影殘像。",
+      "成功閃避時恢復最大生命值的 3%，並獲得持續 1 回合、使下一次受傷降低 20% 的暗影殘像。",
     effects: {
       moonStalkerDodgeHealMaxHealthPercent: 3,
-      moonStalkerAfterimageDamageReductionPercent: 30,
+      moonStalkerAfterimageDamageReductionPercent: 20,
       moonStalkerEffectDurationTurns: 1,
     },
   },
@@ -727,23 +728,24 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-leggings",
     name: "夜魔遁術",
     description:
-      "生命低於 40% 時每場戰鬥首次進入暗影潛行：閃避 +25%、傷害 +50%，但受到傷害 +30%。",
+      "生命低於 40% 時每場戰鬥首次進入暗影潛行：閃避 +20%、傷害 +30%，但受到傷害 +30%，持續 3 回合。",
     effects: {
       moonStalkerLeggingsHealthThresholdPercent: 40,
       moonStalkerStealthDamageTakenBonusPercent: 30,
-      moonStalkerStealthDamageBonusPercent: 50,
-      moonStalkerStealthDodgeBonusPercent: 25,
+      moonStalkerStealthDamageBonusPercent: 30,
+      moonStalkerStealthDodgeBonusPercent: 20,
+      moonStalkerStealthDurationTurns: 3,
     },
   },
   "moon-stalker-amulet": {
     id: "moon-stalker-amulet",
     name: "月蝕印記",
     description:
-      "造成傷害時有 20% 機率標記目標；攻擊被標記目標時穿透 20% 防禦並提高暴擊率 15%。",
+      "造成傷害時有 20% 機率標記目標；攻擊被標記目標時穿透 20% 防禦並提高暴擊率 10%。",
     effects: {
       moonStalkerMarkChancePercent: 20,
       moonStalkerMarkDefensePiercePercent: 20,
-      moonStalkerMarkCritRateBonusPercent: 15,
+      moonStalkerMarkCritRateBonusPercent: 10,
     },
   },
   "astral-sage-vision": {
