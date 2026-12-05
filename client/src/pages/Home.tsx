@@ -3802,13 +3802,13 @@ export default function Home() {
       active: true,
       name: "星界賢者｜星能效果",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
-      description: `${set.equippedCount >= 2 ? "2 件【星能湧動】：每次施放技能獲得 1 層星能（最多 4 層），每層提升魔法傷害 3% 與技能暴擊率 2%。" : ""}${set.equippedCount >= 4 ? " 4 件【星辰隕落】：星能滿 4 層後，下次施放傷害技能額外召喚星辰隕石，對目標及周圍敵人造成智力 300% 的範圍奧術傷害。" : ""}`,
+      description: `${set.equippedCount >= 2 ? "2 件【星能湧動】：每次施放技能獲得 1 層星能（最多 5 層），每層提升魔法傷害 3% 與技能傷害 2%。" : ""}${set.equippedCount >= 4 ? " 4 件【星辰隕落】：星能滿 5 層後，下次施放傷害技能額外召喚星辰隕石，對目標及周圍敵人造成智力 100% 的範圍奧術傷害。" : ""}`,
     })),
     ...titanBastionActiveSets.map(set => ({
       active: true,
       name: "鐵壁巨神套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
-      description: `${set.equippedCount >= 2 ? "2 件【鐵壁防護】：受到傷害降低 25%；首次受到致命傷害時啟動 2 回合無敵（每場戰鬥 1 次）。" : ""}${set.equippedCount >= 4 ? " 4 件【不動震懾】：受到攻擊時有 30% 機率使攻擊者造成傷害降低 20%，持續 2 回合；並有 50% 機率使其暈眩 1 回合。" : ""}`,
+      description: `${set.equippedCount >= 2 ? "2 件【鐵壁防護】：受到傷害降低 20%；首次受到致命傷害時啟動 1 回合無敵（每場戰鬥 1 次）。" : ""}${set.equippedCount >= 4 ? " 4 件【不動震懾】：受到攻擊時有 30% 機率使攻擊者造成傷害降低 20%，持續 2 回合；並有 50% 機率使其暈眩 1 回合。" : ""}`,
     })),
     ...stormSwordSoulActiveSets.map(set => ({
       active: true,
@@ -6346,7 +6346,7 @@ export default function Home() {
       battle.playerHealth
     );
     const statusDamageTaken = battleTitanBastionTwoPieceActive
-      ? Math.floor(statusDamageBeforeTitanReduction * 0.75)
+      ? Math.floor(statusDamageBeforeTitanReduction * 0.8)
       : statusDamageBeforeTitanReduction;
     const azureDragonStatusShieldResolution = resolveStarCoreShieldDamage(
       azureDragonShieldAtStart,
@@ -6556,9 +6556,6 @@ export default function Home() {
         activeWeaponBuffBonuses.critRateBonusPercent +
         hunterCritBonusPercent +
         hunterFangCritRateBonus +
-        (selectedSkill?.effectType === "damage" && battleAstralSageTwoPieceActive
-          ? astralEnergyStacksForAction * 2
-          : 0) +
         (targetIsMoonMarked
           ? (amuletAbility?.effects.moonStalkerMarkCritRateBonusPercent ?? 10)
           : 0) +
@@ -6665,10 +6662,7 @@ export default function Home() {
       (guaranteedCounterCritical ||
         ((!battleIsMage ||
           (targetIsMoonMarked && amuletAbility?.id === "moon-stalker-amulet") ||
-          pendingSkillCritRateBonusPercent > 0 ||
-          (selectedSkill?.effectType === "damage" &&
-            battleAstralSageTwoPieceActive &&
-            astralEnergyStacksForAction > 0)) &&
+          pendingSkillCritRateBonusPercent > 0) &&
           Math.random() < effectiveCritRate / 100));
     const rawPlayerDamage =
       (amuletAbility?.id === "azure-dragon-amulet"
@@ -6718,6 +6712,9 @@ export default function Home() {
       activeHelmetEffects.attackDamageBonusPercent +
       activeChestEffects.attackDamageBonusPercent +
       omniscientChestSkillDamageBonusPercent +
+      (selectedSkill?.effectType === "damage" && battleAstralSageTwoPieceActive
+        ? astralEnergyStacksForAction * 2
+        : 0) +
       counterDamageBonusPercent +
       activeWeaponBuffBonuses.attackDamageBonusPercent +
       (helmetAbility?.id === "moon-stalker-vision" &&
@@ -7916,7 +7913,7 @@ export default function Home() {
         ? "魔法"
         : "物理";
     const weaponAreaRawDamage = astralMeteorTriggered
-      ? Math.round(battleAbilities.intelligence * 3)
+      ? Math.round(battleAbilities.intelligence)
       : dawnWardenSwordTriggered
         ? Math.round(
             basePlayerDamage *
@@ -8469,7 +8466,7 @@ export default function Home() {
         ? `【${helmetAbility?.name}】技能冷卻額外減少 ${helmetAbility?.effects.cooldownReductionOnSkill} 回合`
         : "",
       selectedSkill && battleAstralSageTwoPieceActive
-        ? `【星界賢者·傳說】星能 ${astralEnergyResolution.nextEnergyStacks}/4${astralMeteorTriggered ? `；星辰隕落造成 ${weaponAreaDamageApplied} 點範圍奧術傷害` : ""}`
+        ? `【星界賢者】星能 ${astralEnergyResolution.nextEnergyStacks}/5${astralMeteorTriggered ? `；星辰隕落造成 ${weaponAreaDamageApplied} 點範圍奧術傷害` : ""}`
         : "",
       dawnProcTriggered
         ? `【${weaponAbility?.name}】額外造成 ${dawnBonusDamage} 點曙光傷害`
@@ -9038,7 +9035,7 @@ export default function Home() {
       activeBuff?.damageReductionPercent ?? 0,
       (battle.shopElixirIds ?? []).includes("guard-elixir") ? 10 : 0,
       equipmentResistancePercent,
-      battleTitanBastionTwoPieceActive ? 25 : 0,
+      battleTitanBastionTwoPieceActive ? 20 : 0,
       dawnArmorStacksAtStart *
         (chestAbility?.effects.dawnArmorDamageReductionPercentPerStack ?? 0),
       activeHelmetEffects.enemyDamageReductionPercent,
@@ -9296,7 +9293,7 @@ export default function Home() {
       : Math.max(0, titanBastionState.staffFieldTurnsRemaining - 1);
     const titanSetInvincibilityTurnsRemainingAfterTurn =
       titanSetLethalProtectionTriggered
-        ? 2
+        ? 1
         : titanBastionInvincibleAtStart
           ? Math.max(0, titanBastionState.setInvincibilityTurnsRemaining - 1)
           : 0;
@@ -16557,15 +16554,15 @@ export default function Home() {
                 {battleAstralSageTwoPieceActive && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>星能湧動</strong>
-                    <small>{battle.astralEnergyStacks ?? 0}/4 層</small>
+                    <small>{battle.astralEnergyStacks ?? 0}/5 層</small>
                     {(battle.astralEnergyStacks ?? 0) > 0 && (
                       <small>
                         魔法傷害 +{(battle.astralEnergyStacks ?? 0) * 3}% ·
-                        技能暴擊率 +{(battle.astralEnergyStacks ?? 0) * 2}%
+                        技能傷害 +{(battle.astralEnergyStacks ?? 0) * 2}%
                       </small>
                     )}
                     {battleAstralSageFourPieceActive &&
-                      (battle.astralEnergyStacks ?? 0) >= 4 && (
+                      (battle.astralEnergyStacks ?? 0) >= 5 && (
                         <small>下一次傷害技能觸發星辰隕落</small>
                       )}
                   </span>

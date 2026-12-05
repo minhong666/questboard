@@ -1190,31 +1190,31 @@ describe("legendary weapon abilities", () => {
 });
 
 describe("astral sage set energy", () => {
-  it("gains one stack per skill, caps at four, and triggers a meteor on the next damage skill", () => {
+  it("gains one stack per skill, caps at five, and triggers a meteor on the next damage skill", () => {
     expect(resolveAstralEnergyAction(0, true, true, true, true)).toEqual({
       energyStacksForAction: 1,
       nextEnergyStacks: 1,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(3, true, true, true, true)).toEqual({
-      energyStacksForAction: 4,
-      nextEnergyStacks: 4,
+    expect(resolveAstralEnergyAction(4, true, true, true, true)).toEqual({
+      energyStacksForAction: 5,
+      nextEnergyStacks: 5,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(4, true, true, true, true)).toEqual({
-      energyStacksForAction: 4,
+    expect(resolveAstralEnergyAction(5, true, true, true, true)).toEqual({
+      energyStacksForAction: 5,
       nextEnergyStacks: 0,
       meteorTriggered: true,
     });
   });
 
-  it("keeps four stacks through a non-damaging skill and disables without the two-piece set", () => {
-    expect(resolveAstralEnergyAction(4, true, false, true, true)).toEqual({
-      energyStacksForAction: 4,
-      nextEnergyStacks: 4,
+  it("keeps five stacks through a non-damaging skill and disables without the two-piece set", () => {
+    expect(resolveAstralEnergyAction(5, true, false, true, true)).toEqual({
+      energyStacksForAction: 5,
+      nextEnergyStacks: 5,
       meteorTriggered: false,
     });
-    expect(resolveAstralEnergyAction(4, true, true, false, false)).toEqual({
+    expect(resolveAstralEnergyAction(5, true, true, false, false)).toEqual({
       energyStacksForAction: 0,
       nextEnergyStacks: 0,
       meteorTriggered: false,

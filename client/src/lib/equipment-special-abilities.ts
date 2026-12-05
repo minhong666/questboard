@@ -466,10 +466,11 @@ export function resolveAstralEnergyAction(
   twoPieceActive: boolean,
   fourPieceActive: boolean
 ): AstralEnergyResolution {
-  const current = Math.min(4, Math.max(0, Math.floor(currentStacks)));
-  const meteorTriggered = fourPieceActive && damageSkill && current >= 4;
+  const maxStacks = 5;
+  const current = Math.min(maxStacks, Math.max(0, Math.floor(currentStacks)));
+  const meteorTriggered = fourPieceActive && damageSkill && current >= maxStacks;
   const energyStacksForAction = twoPieceActive
-    ? Math.min(4, current + (castsSkill && !meteorTriggered ? 1 : 0))
+    ? Math.min(maxStacks, current + (castsSkill && !meteorTriggered ? 1 : 0))
     : 0;
   const nextEnergyStacks = !twoPieceActive
     ? 0
