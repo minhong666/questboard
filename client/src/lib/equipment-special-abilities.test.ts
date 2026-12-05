@@ -14,10 +14,11 @@ import {
   getActiveEquipmentSpecialEffects,
   getEquipmentSpecialAbility,
   getEquipmentSpecialAbilityIdByName,
-  resolveAstralLeggingsSkillEffect,
   resolveAstralEnergyAction,
-  resolveDivineShieldDamage,
+  resolveAstralLeggingsSkillEffect,
   resolveDodgeCounterState,
+  resolveAzureDragonSetAbilityBonusPercent,
+  resolveDivineShieldDamage,
   resolveGaleStackCount,
   resolveLethalProtection,
   resolveNonStackingShield,
@@ -1218,6 +1219,36 @@ describe("astral sage set energy", () => {
       energyStacksForAction: 0,
       nextEnergyStacks: 0,
       meteorTriggered: false,
+    });
+  });
+});
+
+describe("Azure Dragon set ability bonuses", () => {
+  it("applies the two-piece base bonus and four independent sets of three proc rolls", () => {
+    expect(resolveAzureDragonSetAbilityBonusPercent(true, false)).toEqual({
+      health: 5,
+      strength: 5,
+      defense: 5,
+      intelligence: 5,
+    });
+    expect(
+      resolveAzureDragonSetAbilityBonusPercent(false, true, [
+        [0.149, 0.01, 0.15],
+        [0.15, 0.3, 0.4],
+        [0, 0.14, 0.15],
+        [0.16, 0.1, 0.3],
+      ])
+    ).toEqual({
+      health: 29,
+      strength: 13,
+      defense: 29,
+      intelligence: 21,
+    });
+    expect(resolveAzureDragonSetAbilityBonusPercent(false, false)).toEqual({
+      health: 0,
+      strength: 0,
+      defense: 0,
+      intelligence: 0,
     });
   });
 });

@@ -480,6 +480,30 @@ export function resolveAstralEnergyAction(
   return { energyStacksForAction, nextEnergyStacks, meteorTriggered };
 }
 
+export type AzureDragonSetAbilityBonusPercent = Record<
+  "health" | "strength" | "defense" | "intelligence",
+  number
+>;
+
+export function resolveAzureDragonSetAbilityBonusPercent(
+  twoPieceActive: boolean,
+  fourPieceActive: boolean,
+  procRolls: number[][] = []
+): AzureDragonSetAbilityBonusPercent {
+  const baseBonusPercent =
+    (twoPieceActive || fourPieceActive ? 5 : 0) +
+    (fourPieceActive ? 8 : 0);
+  const stats = ["health", "strength", "defense", "intelligence"] as const;
+  return Object.fromEntries(
+    stats.map((stat, index) => {
+      const additionalProcs = fourPieceActive
+        ? (procRolls[index] ?? []).slice(0, 3).filter(roll => roll < 0.15).length
+        : 0;
+      return [stat, baseBonusPercent + additionalProcs * 8];
+    })
+  ) as AzureDragonSetAbilityBonusPercent;
+}
+
 export type ActiveEquipmentSpecialEffects = {
   attackDamageBonusPercent: number;
   defenseBonusPercent: number;

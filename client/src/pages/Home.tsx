@@ -134,6 +134,7 @@ import {
   getEquipmentSpecialAbility,
   getLeviathanHealing,
   resolveAstralEnergyAction,
+  resolveAzureDragonSetAbilityBonusPercent,
   getStarCoreShieldGain,
   expireStarCoreShieldAtTurnEnd,
   canTriggerVoidPhaseCooldownReduction,
@@ -438,6 +439,7 @@ type BattleState = {
   azureDragonShield?: number;
   azureDragonShieldTurnsRemaining?: number;
   azureDragonShieldLastTriggeredTurn?: number;
+  azureDragonSetAbilityBonusPercent?: Record<AbilityKey, number>;
   moonStalkerSetDodgeStacks?: number;
   moonStalkerSetDodgeTurnsRemaining?: number;
   deepSeaStarCoreUsed?: boolean;
@@ -3774,6 +3776,15 @@ export default function Home() {
   const stormSwordSoulFourPieceActive = stormSwordSoulActiveSets.some(
     set => set.equippedCount >= 4
   );
+  const azureDragonSetPieceCount = getSetPieceCount("azure-dragon");
+  const azureDragonActiveSets =
+    azureDragonSetPieceCount >= 2
+      ? [{ equippedCount: azureDragonSetPieceCount }]
+      : [];
+  const azureDragonTwoPieceActive = azureDragonActiveSets.length > 0;
+  const azureDragonFourPieceActive = azureDragonActiveSets.some(
+    set => set.equippedCount >= 4
+  );
   const titanBastionAnyFourPieceActive = titanBastionSetPieceCount >= 4;
   const activeLegendarySpecialSetEntries = [
     ...dawnWardenActiveSets.map(set => ({
@@ -3815,6 +3826,12 @@ export default function Home() {
       name: "風暴劍魂套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【雷霆感應】：攻擊命中時有 20% 機率使目標感電，受到的所有傷害提高 15%，持續 3 回合。" : ""}${set.equippedCount >= 4 ? " 4 件【風暴連擊】：每次暴擊使自身攻擊 +5%、暴擊傷害 +4%，最多 5 層，持續 3 回合。" : ""}`,
+    })),
+    ...azureDragonActiveSets.map(set => ({
+      active: true,
+      name: "蒼龍天命套裝",
+      pieceCount: set.equippedCount >= 4 ? 4 : 2,
+      description: `${set.equippedCount >= 2 ? "2 件【龍脊加護】：生命、力量、防禦、智力提升 5%。" : ""}${set.equippedCount >= 4 ? " 4 件【原初聖龍】：生命、力量、防禦、智力提升 8%；每項能力各有 3 次獨立 15% 機率額外提升 8%，成功加成持續至戰鬥結束。" : ""}`,
     })),
     {
       active: activeLegendarySetBonuses.mountain,
@@ -4301,7 +4318,19 @@ export default function Home() {
       soulMemory,
       state.currentHealth
     );
-  const battleAbilities = battleCombatant.abilities;
+  const azureDragonSetAbilityBonusPercent =
+    battle?.azureDragonSetAbilityBonusPercent;
+  const scaleBattleAbility = (key: AbilityKey) =>
+    Math.floor(
+      battleCombatant.abilities[key] *
+        (1 + (azureDragonSetAbilityBonusPercent?.[key] ?? 0) / 100)
+    );
+  const battleAbilities: CharacterAbilities = {
+    health: scaleBattleAbility("health"),
+    strength: scaleBattleAbility("strength"),
+    defense: scaleBattleAbility("defense"),
+    intelligence: scaleBattleAbility("intelligence"),
+  };
   const battleLevel = battleCombatant.level;
   const battleArcherDodgeFailStacks = isSoulTrialBattle
     ? (battle?.archerDodgeFailStacks ?? 0)
@@ -5811,6 +5840,24 @@ export default function Home() {
       soulMemory,
       state.currentHealth
     );
+    const azureDragonSetStatBonusPercent = resolveAzureDragonSetAbilityBonusPercent(
+      !isSoulTrialMonster && azureDragonTwoPieceActive,
+      !isSoulTrialMonster && azureDragonFourPieceActive,
+      !isSoulTrialMonster && azureDragonFourPieceActive
+        ? Array.from({ length: 4 }, () =>
+            Array.from({ length: 3 }, () => Math.random())
+          )
+        : []
+    );
+    const azureDragonHealthMultiplier =
+      1 + azureDragonSetStatBonusPercent.health / 100;
+    const battleMaximumHealth = Math.floor(
+      combatant.abilities.health * azureDragonHealthMultiplier
+    );
+    const battleStartingHealth = Math.min(
+      battleMaximumHealth,
+      Math.floor(combatant.currentHealth * azureDragonHealthMultiplier)
+    );
     setBattle({
       monsterId: monster.id,
       monsterSnapshot: monster,
@@ -5818,12 +5865,19 @@ export default function Home() {
       archerDodgeFailStacks: 0,
       groupMembers,
       targetMonsterMemberId: groupMembers?.[0]?.id,
-      playerHealth: combatant.currentHealth,
+      playerHealth: battleStartingHealth,
       monsterHealth: groupMembers
         ? groupMembers.reduce((total, member) => total + member.maxHealth, 0)
         : monster.health,
       turn: 1,
-      logs: [`你與${monster.name}遭遇了！選擇「進行回合」開始攻擊。`],
+      logs: [
+        `你與${monster.name}遭遇了！選擇「進行回合」開始攻擊。`,
+        ...(!isSoulTrialMonster && azureDragonTwoPieceActive
+          ? [
+              `【蒼龍天命】${azureDragonFourPieceActive ? "原初聖龍" : "龍脊加護"}：生命 +${azureDragonSetStatBonusPercent.health}%、力量 +${azureDragonSetStatBonusPercent.strength}%、防禦 +${azureDragonSetStatBonusPercent.defense}%、智力 +${azureDragonSetStatBonusPercent.intelligence}%，持續至戰鬥結束。`,
+            ]
+          : []),
+      ],
       damageDealt: 0,
       damageTaken: 0,
       criticalHits: 0,
@@ -5861,6 +5915,7 @@ export default function Home() {
       azureDragonShield: 0,
       azureDragonShieldTurnsRemaining: 0,
       azureDragonShieldLastTriggeredTurn: 0,
+      azureDragonSetAbilityBonusPercent: azureDragonSetStatBonusPercent,
       titanBastionState: {
         helmetShield: 0,
         helmetShieldTurnsRemaining: 0,
@@ -10239,7 +10294,7 @@ export default function Home() {
           ...previous,
           ...(!isSoulTrialBattle ? {
             archerDodgeFailStacks: nextArcherDodgeFailStacks,
-            currentHealth: battleAbilities.health,
+            currentHealth: effectiveAbilities.health,
             nextHealthRecoveryAt: 0,
           } : {}),
           coins: getCoinsAfterCombatDeath(previous.coins),
@@ -10355,7 +10410,7 @@ export default function Home() {
       setState(previous => ({
         ...applyCombatDeathPenalty(previous),
         archerDodgeFailStacks: nextArcherDodgeFailStacks,
-        currentHealth: battleAbilities.health,
+        currentHealth: effectiveAbilities.health,
         nextHealthRecoveryAt: 0,
         combatCooldownUntil:
           Date.now() + GAME_RULES.combat.cooldownMinutes * 60 * 1000,
@@ -10541,7 +10596,9 @@ export default function Home() {
     setState(previous => ({
       ...previous,
       archerDodgeFailStacks: isSoulTrialBattle ? previous.archerDodgeFailStacks : timeReversalTriggered ? 0 : nextArcherDodgeFailStacks,
-      currentHealth: isSoulTrialBattle ? previous.currentHealth : playerHealth,
+      currentHealth: isSoulTrialBattle
+        ? previous.currentHealth
+        : Math.min(effectiveAbilities.health, playerHealth),
       nextHealthRecoveryAt:
         isSoulTrialBattle ? previous.nextHealthRecoveryAt : previous.nextHealthRecoveryAt > 0
           ? previous.nextHealthRecoveryAt
