@@ -157,6 +157,12 @@ import {
   rollPercentChance,
   rollHunterCritStack,
   shouldDawnWardenBowDistributeDamage,
+  calculateMoonStalkerCounterDamage,
+  calculateMoonStalkerDaggerBonusPhysicalDamage,
+  getEffectiveMonsterAttackPower,
+  getMonsterStatusesForTarget,
+  getMoonStalkerStolenAttackPower,
+  rollMoonStalkerCounter,
   type WeaponPassiveBattleState,
   type WeaponTimedBuff,
 } from "../lib/equipment-weapon-combat";
@@ -421,10 +427,13 @@ type BattleState = {
   astralEnergyStacks?: number;
   dawnArmorStacks?: number;
   shadowmoonAttackBonusPercent?: number;
+  shadowmoonAttackBonusFlat?: number;
   shadowmoonAttackBonusTurns?: number;
   shadowmoonAfterimageTurns?: number;
   shadowmoonStealthUsed?: boolean;
   shadowmoonStealthActive?: boolean;
+  shadowmoonStealthTurnsRemaining?: number;
+  moonStalkerCounterStacks?: number;
   moonStalkerGuaranteedHitsRemaining?: number;
   moonStalkerStaffDamageTurns?: number;
   titanBastionState?: TitanBastionBattleState;
@@ -504,6 +513,8 @@ type BattleStatus = {
   element: SkillStatusEffect["element"];
   turnsRemaining: number;
   damagePerTurn: number;
+  targetMonsterMemberId?: string;
+  attackPowerReductionFlat?: number;
   damageReductionPercent?: number;
   breakDamageThreshold?: number;
   breakDamage?: number;
@@ -542,13 +553,20 @@ function applyBattleStatusEffects(
           Math.round((sourceDamage * effect.damagePercentOfSkill) / 100)
         )
       : effect.damagePerTurn;
-    const existing = next.find(status => status.kind === effect.kind);
+    const existing = next.find(
+      status =>
+        status.kind === effect.kind &&
+        status.targetMonsterMemberId === effect.targetMonsterMemberId
+    );
     if (existing) {
       existing.turnsRemaining = Math.max(
         existing.turnsRemaining,
         effect.durationTurns
       );
       existing.damagePerTurn = Math.max(existing.damagePerTurn, damagePerTurn);
+      existing.attackPowerReductionFlat =
+        (existing.attackPowerReductionFlat ?? 0) +
+        (effect.attackPowerReductionFlat ?? 0);
       existing.armorReductionPercent = Math.max(
         existing.armorReductionPercent ?? 0,
         effect.armorReductionPercent ?? 0
@@ -587,6 +605,8 @@ function applyBattleStatusEffects(
         element: effect.element,
         turnsRemaining: effect.durationTurns,
         damagePerTurn,
+        targetMonsterMemberId: effect.targetMonsterMemberId,
+        attackPowerReductionFlat: effect.attackPowerReductionFlat,
         damageReductionPercent: effect.damageReductionPercent,
         breakDamageThreshold: effect.breakDamageThreshold,
         breakDamage: effect.breakDamage,
@@ -5673,10 +5693,13 @@ export default function Home() {
       deepSeaStarCoreUsed: false,
       dawnArmorStacks: 0,
       shadowmoonAttackBonusPercent: 0,
+      shadowmoonAttackBonusFlat: 0,
       shadowmoonAttackBonusTurns: 0,
       shadowmoonAfterimageTurns: 0,
       shadowmoonStealthUsed: false,
       shadowmoonStealthActive: false,
+      shadowmoonStealthTurnsRemaining: 0,
+      moonStalkerCounterStacks: 0,
       moonStalkerGuaranteedHitsRemaining: 0,
       moonStalkerStaffDamageTurns: 0,
       actionLockTurns: 0,
@@ -6051,6 +6074,10 @@ export default function Home() {
         member =>
           member.id === battle.targetMonsterMemberId && member.health > 0
       ) ?? battle.groupMembers?.find(member => member.health > 0);
+    const targetMonsterStatuses = getMonsterStatusesForTarget(
+      battle.monsterStatuses ?? [],
+      targetGroupMember?.id
+    );
     const targetMonsterHealth =
       targetGroupMember?.health ?? battle.monsterHealth;
     const targetMonsterMaxHealth =
@@ -6067,7 +6094,7 @@ export default function Home() {
       (targetGroupMember?.magicResistancePercent ??
         monster.magicResistancePercent ??
         0) -
-        (battle.monsterStatuses ?? []).reduce(
+        targetMonsterStatuses.reduce(
           (total, status) =>
             total + (status.magicResistanceReductionPercent ?? 0),
           0
@@ -6183,7 +6210,7 @@ export default function Home() {
         !battle.shadowmoonStealthUsed
     );
     const shadowmoonStealthActive = Boolean(
-      battle.shadowmoonStealthActive || shadowmoonStealthTriggered
+      (battle.shadowmoonStealthTurnsRemaining ?? 0) > 0 || shadowmoonStealthTriggered
     );
     const activeHelmetEffects = getActiveEquipmentSpecialEffects(
       helmetAbility,
@@ -6224,16 +6251,16 @@ export default function Home() {
     );
     const targetArmorReductionPercent = Math.min(
       80,
-      (battle.monsterStatuses ?? []).reduce(
+      targetMonsterStatuses.reduce(
         (total, status) => total + (status.armorReductionPercent ?? 0),
         0
       )
     );
-    const targetDefenseBonusPercent = (battle.monsterStatuses ?? []).reduce(
+    const targetDefenseBonusPercent = targetMonsterStatuses.reduce(
       (total, status) => total + (status.defenseBonusPercent ?? 0),
       0
     );
-    const targetIsMoonMarked = (battle.monsterStatuses ?? []).some(
+    const targetIsMoonMarked = targetMonsterStatuses.some(
       status => status.kind === "月蝕印記"
     );
     const targetDefenseAfterDebuff = Math.max(
@@ -6249,13 +6276,13 @@ export default function Home() {
         (1 -
           (helmetAbility?.effects.dawnGuardianDefensePiercePercent ?? 0) / 100)
     );
-    const targetIsDawnMarked = (battle.monsterStatuses ?? []).some(
+    const targetIsDawnMarked = targetMonsterStatuses.some(
       status => status.kind === "太陽印記"
     );
-    const targetIsFrozen = (battle.monsterStatuses ?? []).some(
+    const targetIsFrozen = targetMonsterStatuses.some(
       status => status.kind === "冰凍"
     );
-    const targetIsPetrified = (battle.monsterStatuses ?? []).some(
+    const targetIsPetrified = targetMonsterStatuses.some(
       status => status.kind === "石化"
     );
     const targetIncomingDamageTakenBonusPercent = (
@@ -6327,11 +6354,11 @@ export default function Home() {
           ? astralEnergyStacksForAction * 2
           : 0) +
         (targetIsMoonMarked
-          ? (amuletAbility?.effects.moonStalkerMarkCritRateBonusPercent ?? 15)
+          ? (amuletAbility?.effects.moonStalkerMarkCritRateBonusPercent ?? 10)
           : 0) +
         (weaponAbility?.id === "moon-stalker-bow" &&
         (battle.moonStalkerGuaranteedHitsRemaining ?? 0) > 0
-          ? (weaponAbility.effects.moonStalkerBowCritRateBonusPercent ?? 10)
+          ? (weaponAbility.effects.moonStalkerBowCritRateBonusPercent ?? 5)
           : 0) +
         (leggingsAbility?.id === "azure-dragon-leggings" &&
         leggingsPassiveState.azureDragonNextAttackBonusDamage > 0
@@ -6431,12 +6458,17 @@ export default function Home() {
       attackCanCrit &&
       (guaranteedCounterCritical ||
         ((!battleIsMage ||
+          (targetIsMoonMarked && amuletAbility?.id === "moon-stalker-amulet") ||
           pendingSkillCritRateBonusPercent > 0 ||
           (selectedSkill?.effectType === "damage" &&
             battleAstralSageTwoPieceActive &&
             astralEnergyStacksForAction > 0)) &&
           Math.random() < effectiveCritRate / 100));
-    const rawPlayerDamage = getAttackDamage(battleAbilities, battleJobClass);
+    const rawPlayerDamage =
+      getAttackDamage(battleAbilities, battleJobClass) +
+      ((battle.shadowmoonAttackBonusTurns ?? 0) > 0
+        ? (battle.shadowmoonAttackBonusFlat ?? 0)
+        : 0);
     const basePlayerDamage = battleIsArcher
       ? applyArcherAttackBonus(rawPlayerDamage, battleArcherDodgeFailStacks)
       : rawPlayerDamage;
@@ -6485,7 +6517,7 @@ export default function Home() {
         ? (weaponAbility.effects.moonStalkerStaffBonusDamagePercent ?? 30)
         : 0) +
       (shadowmoonStealthActive
-        ? (leggingsAbility?.effects.moonStalkerStealthDamageBonusPercent ?? 50)
+        ? (leggingsAbility?.effects.moonStalkerStealthDamageBonusPercent ?? 30)
         : 0) +
       (helmetAbility?.id === "azure-dragon-helmet" &&
       healthAfterPlayerStatus > battleAbilities.health * 0.6
@@ -6785,26 +6817,15 @@ export default function Home() {
         )
     );
     const moonStalkerDaggerBonusDamage = moonStalkerDaggerDoubleStrikeTriggered
-      ? Math.max(
-          0,
-          Math.round(
-            baseRawDamageDealt *
-              ((weaponAbility?.effects.moonStalkerDaggerBonusDamagePercent ??
-                50) /
-                100)
-          ) +
-            getDefenseReduction(targetDefenseAfterDebuff) -
-            getDefenseReduction(
-              targetDefenseAfterDebuff *
-                (1 -
-                  (weaponAbility?.effects
-                    .moonStalkerDaggerDefensePiercePercent ?? 15) /
-                    100)
-            )
+      ? calculateMoonStalkerDaggerBonusPhysicalDamage(
+          baseRawDamageDealt,
+          weaponAbility?.effects.moonStalkerDaggerBonusDamagePercent ?? 25,
+          targetDefenseAfterDebuff,
+          weaponAbility?.effects.moonStalkerDaggerDefensePiercePercent ?? 10,
+          targetPhysicalResistance
         )
       : 0;
-    const rawDamageWithMoonStalkerBonus =
-      rawDamageDealt + moonStalkerDaggerBonusDamage;
+    const rawDamageWithMoonStalkerBonus = rawDamageDealt;
     const resistancePercent =
       damageType === "魔法"
         ? Math.max(
@@ -6911,6 +6932,7 @@ export default function Home() {
                 rawDamageWithMoonStalkerBonus,
                 resistancePercent
               )) +
+          moonStalkerDaggerBonusDamage +
           astralSageSwordArcaneDamage +
           astralSageBowArcaneDamage +
           titanSwordTrueDamage +
@@ -7030,7 +7052,7 @@ export default function Home() {
         selectedSkill &&
         weaponHitLanded &&
         rollPercentChance(
-          weaponAbility.effects.moonStalkerStaffFreezeChancePercent ?? 50
+          weaponAbility.effects.moonStalkerStaffFrostChancePercent ?? 30
         )
     );
     const shadowmoonAttackBonusTurnsAfterAction =
@@ -7039,13 +7061,16 @@ export default function Home() {
           ? (helmetAbility.effects.moonStalkerEffectDurationTurns ?? 3)
           : Math.max(0, (battle.shadowmoonAttackBonusTurns ?? 0) - 1)
         : 0;
+    const shadowmoonStolenAttackPower = moonStalkerVisionTriggered
+      ? getMoonStalkerStolenAttackPower(
+          targetGroupMember?.damage ?? monster.damage,
+          helmetAbility?.effects.moonStalkerEnemyAttackStealPercent ?? 5
+        )
+      : 0;
     const shadowmoonAttackBonusAfterAction =
-      helmetAbility?.id === "moon-stalker-vision"
-        ? moonStalkerVisionTriggered
-          ? (helmetAbility.effects.moonStalkerAttackBonusPercent ?? 10)
-          : shadowmoonAttackBonusTurnsAfterAction > 0
-            ? (battle.shadowmoonAttackBonusPercent ?? 10)
-            : 0
+      helmetAbility?.id === "moon-stalker-vision" &&
+      shadowmoonAttackBonusTurnsAfterAction > 0
+        ? (battle.shadowmoonAttackBonusFlat ?? 0) + shadowmoonStolenAttackPower
         : 0;
     const moonStalkerGuaranteedHitsAfterAction =
       weaponAbility?.id === "moon-stalker-bow"
@@ -7234,8 +7259,8 @@ export default function Home() {
         durationTurns:
           helmetAbility?.effects.moonStalkerEffectDurationTurns ?? 3,
         damagePerTurn: 0,
-        outgoingDamageReductionPercent:
-          helmetAbility?.effects.moonStalkerEnemyAttackStealPercent ?? 10,
+        targetMonsterMemberId: targetGroupMember?.id,
+        attackPowerReductionFlat: shadowmoonStolenAttackPower,
       });
     }
     if (moonStalkerMarkTriggered) {
@@ -7245,6 +7270,7 @@ export default function Home() {
         chance: 1,
         durationTurns: 9999,
         damagePerTurn: 0,
+        targetMonsterMemberId: targetGroupMember?.id,
       });
     }
     if (moonStalkerBowTriggered) {
@@ -7252,7 +7278,8 @@ export default function Home() {
         kind: "致盲",
         element: "自然",
         chance: 1,
-        durationTurns: 2,
+        durationTurns:
+          weaponAbility?.effects.moonStalkerBowBlindDurationTurns ?? 1,
         damagePerTurn: 0,
         accuracyReductionPercent:
           weaponAbility?.effects.moonStalkerBowBlindAccuracyReductionPercent ??
@@ -7261,12 +7288,13 @@ export default function Home() {
     }
     if (moonStalkerStaffFreezeTriggered) {
       weaponStatusEffects.push({
-        kind: "霜月遲緩",
+        kind: "結霜",
         element: "冰霜",
         chance: 1,
         durationTurns:
-          weaponAbility?.effects.moonStalkerStaffFreezeDurationTurns ?? 2,
+          weaponAbility?.effects.moonStalkerStaffFrostDurationTurns ?? 2,
         damagePerTurn: 0,
+        targetMonsterMemberId: targetGroupMember?.id,
         outgoingDamageReductionPercent:
           weaponAbility?.effects.moonStalkerStaffEnemyDamageReductionPercent ??
           20,
@@ -8420,13 +8448,19 @@ export default function Home() {
         astralEnergyStacks: astralEnergyResolution.nextEnergyStacks,
         deepSeaStarCoreUsed: Boolean(battle.deepSeaStarCoreUsed),
         dawnArmorStacks: dawnArmorStacksAtStart,
-        shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+        shadowmoonAttackBonusPercent: 0,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusAfterAction,
         shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
         shadowmoonAfterimageTurns: battle.shadowmoonAfterimageTurns ?? 0,
         shadowmoonStealthUsed: Boolean(
           battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
         ),
         shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
         moonStalkerGuaranteedHitsRemaining:
           moonStalkerGuaranteedHitsAfterAction,
         moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -8636,13 +8670,23 @@ export default function Home() {
       ? (helmetAbility?.effects.titanAweDurationTurns ?? 3)
       : Math.max(0, (battle.mythicHelmetAweTurnsRemaining ?? 0) - 1);
     const groupDamage = battle.groupMembers
-      ? getLivingMonsterGroupMembers(battle.groupMembers).reduce(
-          (total, member) =>
-            total +
-            (member.damage ?? Math.max(1, Math.round(monster.damage / 2))),
-          0
-        )
-      : monster.damage;
+      ? getLivingMonsterGroupMembers(battle.groupMembers).reduce((total, member) => {
+          const attack = member.damage ?? Math.max(1, Math.round(monster.damage / 2));
+          const memberStatuses = getMonsterStatusesForTarget(statusesBeforeTick, member.id);
+          const attackReductionFlat = memberStatuses.reduce(
+            (sum, status) => sum + (status.attackPowerReductionFlat ?? 0),
+            0
+          );
+          const outgoingReductionPercent = Math.min(80, memberStatuses.reduce(
+            (sum, status) => sum + (status.outgoingDamageReductionPercent ?? 0),
+            0
+          ));
+          return total + Math.max(1, Math.round(
+            Math.max(1, attack - attackReductionFlat) *
+              (1 - outgoingReductionPercent / 100)
+          ));
+        }, 0)
+      : getEffectiveMonsterAttackPower(monster.damage, statusesBeforeTick, targetGroupMember?.id);
     const incomingBaseDamage =
       statusTick.frozen ||
       monsterStunned ||
@@ -8707,10 +8751,12 @@ export default function Home() {
     );
     const targetOutgoingDamageReductionPercent = Math.min(
       80,
-      statusesBeforeTick.reduce(
-        (total, status) => total + (status.outgoingDamageReductionPercent ?? 0),
-        0
-      ) +
+      (battle.groupMembers
+        ? 0
+        : targetMonsterStatuses.reduce(
+            (total, status) => total + (status.outgoingDamageReductionPercent ?? 0),
+            0
+          )) +
         (azureDragonChestTriggered
           ? (chestAbility?.effects.azureDragonEnemyDamageReductionPercent ?? 15)
           : 0)
@@ -8767,7 +8813,10 @@ export default function Home() {
               reducedDamage *
                 baseDamageReductionMultiplier *
                 (battleActiveLegendarySetBonuses.asura ? 1.2 : 1) *
-                ((battle.shadowmoonAfterimageTurns ?? 0) > 0 ? 0.7 : 1) *
+                ((battle.shadowmoonAfterimageTurns ?? 0) > 0
+                  ? 1 -
+                    (chestAbility?.effects.moonStalkerAfterimageDamageReductionPercent ?? 20) / 100
+                  : 1) *
                 (shadowmoonStealthActive
                   ? 1 +
                     (leggingsAbility?.effects
@@ -9072,33 +9121,28 @@ export default function Home() {
     const azureDragonLeggingsEvasionTriggered = Boolean(
       leggingsAbility?.id === "azure-dragon-leggings" && playerEvaded
     );
-    const moonStalkerCounterTriggered = Boolean(
-      weaponAbility?.id === "moon-stalker-sword" && playerEvaded
+    const moonStalkerCounterTriggered = rollMoonStalkerCounter(
+      weaponAbility?.id === "moon-stalker-sword" && playerEvaded,
+      weaponAbility?.effects.moonStalkerSwordCounterChancePercent ?? 50
     );
     const moonStalkerCounterDamage = moonStalkerCounterTriggered
-      ? Math.max(
-          1,
-          Math.round(
-            Math.max(
-              1,
-              Math.round(
-                battleAbilities.strength *
-                  ((weaponAbility?.effects
-                    .moonStalkerSwordCounterDamagePercentStrength ?? 120) /
-                    100)
-              ) - getDefenseReduction(targetDefenseAfterDebuff)
-            ) *
-              (1 - targetPhysicalResistance / 100)
-          )
+      ? calculateMoonStalkerCounterDamage(
+          battleAbilities.strength,
+          weaponAbility?.effects.moonStalkerSwordCounterDamagePercentStrength ?? 60,
+          targetDefenseAfterDebuff,
+          targetPhysicalResistance,
+          battle.moonStalkerCounterStacks ?? 0,
+          weaponAbility?.effects
+            .moonStalkerSwordCounterDamageBonusPerSuccessPercent ?? 5
         )
       : 0;
     const shadowmoonAfterimageTurnsAfterTurn =
       chestAbility?.id === "moon-stalker-chest"
         ? playerEvaded
           ? (chestAbility.effects.moonStalkerEffectDurationTurns ?? 1)
-          : statusTick.frozen
-            ? Math.max(0, (battle.shadowmoonAfterimageTurns ?? 0) - 1)
-            : 0
+          : incomingDamageTaken > 0
+            ? 0
+            : (battle.shadowmoonAfterimageTurns ?? 0)
         : 0;
     const shadowmoonDodgeHealing =
       chestAbility?.id === "moon-stalker-chest" && playerEvaded
@@ -9120,14 +9164,6 @@ export default function Home() {
             dawnArmorStacksAtStart + (damageTaken > 0 ? 1 : 0)
           )
         : 0;
-    const targetHealingReceivedReductionPercent = Math.min(
-      100,
-      statusesBeforeTick.reduce(
-        (total, status) =>
-          total + (status.healingReceivedReductionPercent ?? 0),
-        0
-      )
-    );
     const groupMembersAfterDawnReflection = nextGroupMembers
       ? applyMonsterGroupDamage(
           nextGroupMembers,
@@ -9139,6 +9175,17 @@ export default function Home() {
       : undefined;
     const lifestealMonster = groupMembersAfterDawnReflection?.find(
       member => member.health > 0
+    );
+    const targetHealingReceivedReductionPercent = Math.min(
+      100,
+      getMonsterStatusesForTarget(
+        statusesBeforeTick,
+        lifestealMonster?.id ?? targetGroupMember?.id
+      ).reduce(
+        (total, status) =>
+          total + (status.healingReceivedReductionPercent ?? 0),
+        0
+      )
     );
     const monsterLifestealPercent =
       lifestealMonster?.lifestealPercent ??
@@ -9424,15 +9471,8 @@ export default function Home() {
               chance: 1,
               durationTurns:
                 weaponAbility?.effects.moonStalkerEffectDurationTurns ?? 3,
-              damagePerTurn: Math.max(
-                1,
-                Math.floor(
-                  moonStalkerCounterDamage *
-                    ((weaponAbility?.effects
-                      .moonStalkerSwordBleedPercentCounterDamage ?? 10) /
-                      100)
-                )
-              ),
+              damagePerTurn: 0,
+              targetMonsterMemberId: targetGroupMember?.id,
               healingReceivedReductionPercent:
                 weaponAbility?.effects
                   .moonStalkerSwordHealingReductionPercent ?? 50,
@@ -9681,7 +9721,7 @@ export default function Home() {
         : []),
       ...(shadowmoonStealthTriggered
         ? [
-            `【${leggingsAbility?.name}】生命低於 40%，進入暗影潛行！傷害 +50%、閃避 +25%、受到傷害 +30%。`,
+            `【${leggingsAbility?.name}】生命低於 40%，首次進入 3 回合暗影潛行：傷害 +30%、閃避 +20%、受到傷害 +30%。`,
           ]
         : []),
       ...(shadowmoonDodgeHealing > 0
@@ -9706,12 +9746,12 @@ export default function Home() {
         : []),
       ...(moonStalkerBowTriggered
         ? [
-            `【${weaponAbility?.name}】沙風獵殺致盲敵人，接下來 3 次攻擊必定命中且暴擊率 +10%。`,
+            `【${weaponAbility?.name}】沙風獵殺使所有敵人命中率降低 20%（1 回合）；接下來 3 次攻擊無視閃避、暴擊率 +5%。`,
           ]
         : []),
       ...(moonStalkerStaffFreezeTriggered
         ? [
-            `【${weaponAbility?.name}】霜月凍結觸發，凍結目標並使後續傷害 +30%。`,
+            `【${weaponAbility?.name}】霜月凍結觸發：目標結霜 2 回合（攻擊 -20%、防禦 +20%），自身後續傷害 +10%。`,
           ]
         : []),
       ...(moonStalkerMarkTriggered
@@ -9842,13 +9882,21 @@ export default function Home() {
             battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
           ),
           dawnArmorStacks: dawnArmorStacksAfterTurn,
-          shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+          shadowmoonAttackBonusPercent: 0,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusAfterAction,
           shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
           shadowmoonAfterimageTurns: shadowmoonAfterimageTurnsAfterTurn,
           shadowmoonStealthUsed: Boolean(
             battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
           ),
           shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
+        moonStalkerCounterStacks: (battle.moonStalkerCounterStacks ?? 0) +
+          (moonStalkerCounterTriggered ? 1 : 0),
           moonStalkerGuaranteedHitsRemaining:
             moonStalkerGuaranteedHitsAfterAction,
           moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -9952,13 +10000,21 @@ export default function Home() {
           battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
         ),
         dawnArmorStacks: dawnArmorStacksAfterTurn,
-        shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+        shadowmoonAttackBonusPercent: 0,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusAfterAction,
         shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
         shadowmoonAfterimageTurns: shadowmoonAfterimageTurnsAfterTurn,
         shadowmoonStealthUsed: Boolean(
           battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
         ),
         shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
+        moonStalkerCounterStacks: (battle.moonStalkerCounterStacks ?? 0) +
+          (moonStalkerCounterTriggered ? 1 : 0),
         moonStalkerGuaranteedHitsRemaining:
           moonStalkerGuaranteedHitsAfterAction,
         moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -10100,13 +10156,20 @@ export default function Home() {
         battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
       ),
       dawnArmorStacks: timeReversalTriggered ? 0 : dawnArmorStacksAfterTurn,
-      shadowmoonAttackBonusPercent: timeReversalTriggered ? 0 : shadowmoonAttackBonusAfterAction,
+      shadowmoonAttackBonusPercent: 0,
+      shadowmoonAttackBonusFlat: timeReversalTriggered ? 0 : shadowmoonAttackBonusAfterAction,
       shadowmoonAttackBonusTurns: timeReversalTriggered ? 0 : shadowmoonAttackBonusTurnsAfterAction,
       shadowmoonAfterimageTurns: timeReversalTriggered ? 0 : shadowmoonAfterimageTurnsAfterTurn,
       shadowmoonStealthUsed: Boolean(
         battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
       ),
       shadowmoonStealthActive: timeReversalTriggered ? false : shadowmoonStealthActive,
+      shadowmoonStealthTurnsRemaining: timeReversalTriggered ? 0 : shadowmoonStealthActive
+        ? Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+        : 0,
+      moonStalkerCounterStacks: timeReversalTriggered
+        ? 0
+        : (battle.moonStalkerCounterStacks ?? 0) + (moonStalkerCounterTriggered ? 1 : 0),
       moonStalkerGuaranteedHitsRemaining: timeReversalTriggered ? 0 : moonStalkerGuaranteedHitsAfterAction,
       moonStalkerStaffDamageTurns: timeReversalTriggered ? 0 : moonStalkerStaffDamageTurnsAfterAction,
       titanBastionState: timeReversalTriggered

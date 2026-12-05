@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateMoonStalkerCounterDamage,
+  calculateMoonStalkerDaggerBonusPhysicalDamage,
+  getEffectiveMonsterAttackPower,
+  getMonsterStatusesForTarget,
+  getMoonStalkerStolenAttackPower,
   getDawnWardenBowSharedDamage,
   getDawnWardenSanctuaryDamage,
+  rollMoonStalkerCounter,
   shouldDawnWardenBowDistributeDamage,
 } from "./equipment-weapon-combat";
 
@@ -34,5 +40,30 @@ describe("Dawn guardian weapon combat helpers", () => {
       7,
       36,
     ]);
+  });
+
+  it("limits marked and weakened statuses to their target and steals flat attack", () => {
+    const statuses = [
+      { targetMonsterMemberId: "a", attackPowerReductionFlat: 5 },
+      { targetMonsterMemberId: "b", attackPowerReductionFlat: 2 },
+      { attackPowerReductionFlat: 1 },
+    ];
+    expect(getMonsterStatusesForTarget(statuses, "a")).toHaveLength(2);
+    expect(getEffectiveMonsterAttackPower(20, statuses, "a")).toBe(14);
+    expect(getEffectiveMonsterAttackPower(20, statuses, "b")).toBe(17);
+    expect(getMoonStalkerStolenAttackPower(101, 5)).toBe(5);
+  });
+
+  it("only counters on a successful 50 percent roll and grows counter damage by 5 percent", () => {
+    expect(rollMoonStalkerCounter(true, 50, 0.499)).toBe(true);
+    expect(rollMoonStalkerCounter(true, 50, 0.5)).toBe(false);
+    expect(rollMoonStalkerCounter(false, 50, 0)).toBe(false);
+    expect(calculateMoonStalkerCounterDamage(100, 60, 0, 0, 0, 5)).toBe(60);
+    expect(calculateMoonStalkerCounterDamage(100, 60, 0, 0, 1, 5)).toBe(65);
+  });
+
+  it("calculates the dagger's separate physical follow-up after defense piercing", () => {
+    expect(calculateMoonStalkerDaggerBonusPhysicalDamage(100, 25, 0, 10, 0)).toBe(25);
+    expect(calculateMoonStalkerDaggerBonusPhysicalDamage(100, 25, 100, 10, 0)).toBeGreaterThan(0);
   });
 });

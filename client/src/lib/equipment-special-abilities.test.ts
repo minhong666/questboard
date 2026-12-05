@@ -948,11 +948,50 @@ describe("legendary weapon abilities", () => {
     expect(
       getEquipmentSpecialAbility("影月獵行·傳說法杖", "傳說")?.effects
     ).toMatchObject({
-      moonStalkerStaffFreezeChancePercent: 50,
-      moonStalkerStaffFreezeDurationTurns: 2,
+      moonStalkerStaffFrostChancePercent: 30,
+      moonStalkerStaffFrostDurationTurns: 2,
       moonStalkerStaffEnemyDamageReductionPercent: 20,
       moonStalkerStaffEnemyDefenseBonusPercent: 20,
-      moonStalkerStaffBonusDamagePercent: 30,
+      moonStalkerStaffBonusDamagePercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說盔", "傳說")?.effects).toMatchObject({
+      moonStalkerEnemyAttackStealPercent: 5,
+      moonStalkerCriticalDamageBonusPercent: 20,
+      moonStalkerEffectDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說胸甲", "傳說")?.effects).toMatchObject({
+      moonStalkerDodgeHealMaxHealthPercent: 3,
+      moonStalkerAfterimageDamageReductionPercent: 20,
+      moonStalkerEffectDurationTurns: 1,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說護腿", "傳說")?.effects).toMatchObject({
+      moonStalkerLeggingsHealthThresholdPercent: 40,
+      moonStalkerStealthDamageBonusPercent: 30,
+      moonStalkerStealthDodgeBonusPercent: 20,
+      moonStalkerStealthDamageTakenBonusPercent: 30,
+      moonStalkerStealthDurationTurns: 3,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說徽記", "傳說")?.effects).toMatchObject({
+      moonStalkerMarkChancePercent: 20,
+      moonStalkerMarkDefensePiercePercent: 20,
+      moonStalkerMarkCritRateBonusPercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說劍武器", "傳說")?.effects).toMatchObject({
+      moonStalkerSwordCounterChancePercent: 50,
+      moonStalkerSwordCounterDamagePercentStrength: 60,
+      moonStalkerSwordCounterDamageBonusPerSuccessPercent: 5,
+      moonStalkerSwordHealingReductionPercent: 50,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說短刀武器", "傳說")?.effects).toMatchObject({
+      moonStalkerDaggerDoubleStrikeChancePercent: 35,
+      moonStalkerDaggerBonusDamagePercent: 25,
+      moonStalkerDaggerDefensePiercePercent: 10,
+    });
+    expect(getEquipmentSpecialAbility("影月獵行·傳說弓武器", "傳說")?.effects).toMatchObject({
+      moonStalkerBowBlindAccuracyReductionPercent: 20,
+      moonStalkerBowBlindDurationTurns: 1,
+      moonStalkerBowGuaranteedHits: 3,
+      moonStalkerBowCritRateBonusPercent: 5,
     });
   });
 
