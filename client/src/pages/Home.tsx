@@ -212,6 +212,11 @@ import { getIntelligenceExperienceBonusPercent } from "../lib/intelligence-speci
 import { GAME_RULES } from "../lib/game-rules";
 import { createSaveArchive, parseSaveArchive } from "../lib/save-format";
 import {
+  mergeRewardVaults,
+  normalizeSharedRewardVault,
+  type SharedRewardVault,
+} from "../lib/reward-vault";
+import {
   createLatestSaveQueue,
   type LatestSaveQueue,
 } from "../lib/latest-save-queue";
@@ -1079,6 +1084,7 @@ const BOARD_SIZE_KEY = "questboard-board-size-v1";
 const ACTIVE_PROFILE_KEY = "questboard-active-profile-v1";
 const GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY =
   "questboard-global-permanent-stat-achievements-v1";
+const SHARED_REWARD_VAULT_STORAGE_KEY = "questboard-shared-reward-vault-v1";
 const HEALTH_RECOVERY_INTERVAL_MINUTES =
   GAME_RULES.health.recoveryIntervalMinutes;
 const HEALTH_RECOVERY_INTERVAL_MS =
@@ -2706,6 +2712,46 @@ function loadProfiles(): SaveProfile[] {
   }
 }
 
+function loadSharedRewardVault(): SharedRewardVault {
+  if (typeof window === "undefined") {
+    return mergeRewardVaults([], defaultRewards);
+  }
+
+  try {
+    const stored = window.localStorage.getItem(SHARED_REWARD_VAULT_STORAGE_KEY);
+    if (stored !== null) {
+      const parsed: unknown = JSON.parse(stored);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as Record<string, unknown>).rewards) &&
+        Array.isArray((parsed as Record<string, unknown>).redemptions)
+      ) {
+        return normalizeSharedRewardVault(parsed);
+      }
+    }
+  } catch {
+    // Invalid or unavailable shared data falls back to the profile migration.
+  }
+
+  const activeProfileId = loadActiveProfileId();
+  const profiles = loadProfiles().sort((left, right) =>
+    left.id === activeProfileId ? -1 : right.id === activeProfileId ? 1 : 0
+  );
+  const sources = profiles.map(profile => ({
+    rewards: profile.state.rewards,
+    rewardRedemptions: profile.state.rewardRedemptions,
+  }));
+  if (sources.length === 0) {
+    const legacyState = loadState();
+    sources.push({
+      rewards: legacyState.rewards,
+      rewardRedemptions: legacyState.rewardRedemptions,
+    });
+  }
+  return mergeRewardVaults(sources, defaultRewards);
+}
+
 function getGlobalPermanentStatAchievementIdsFromProfiles(
   profiles: SaveProfile[]
 ) {
@@ -3089,6 +3135,8 @@ export default function Home() {
     normalizeProfileLoot(loadState())
   );
   const [profiles, setProfiles] = useState<SaveProfile[]>(() => loadProfiles());
+  const [sharedRewardVault, setSharedRewardVault] =
+    useState<SharedRewardVault>(() => loadSharedRewardVault());
   const [globalPermanentStatAchievementIds, setGlobalPermanentStatAchievementIds] =
     useState<string[]>(() => loadGlobalPermanentStatAchievementIds());
   const [permanentlyDiscoveredEquipmentNames, setPermanentlyDiscoveredEquipmentNames] =
@@ -3275,11 +3323,11 @@ export default function Home() {
   const player = useMemo(() => getPlayerStats(state.totalXp), [state.totalXp]);
   const filteredRewardRedemptions = useMemo(() => {
     const query = rewardHistoryQuery.trim().toLowerCase();
-    return state.rewardRedemptions
+    return sharedRewardVault.redemptions
       .filter(entry => !query || entry.title.toLowerCase().includes(query))
       .slice()
       .sort((a, b) => b.redeemedAt - a.redeemedAt);
-  }, [rewardHistoryQuery, state.rewardRedemptions]);
+  }, [rewardHistoryQuery, sharedRewardVault.redemptions]);
   const soulMemory = useMemo(
     () => getSoulMemory(profiles, state),
     [profiles, state]
@@ -4499,6 +4547,8 @@ export default function Home() {
       ),
       activeProfileId,
       globalPermanentStatAchievementIds,
+      sharedRewards: sharedRewardVault.rewards,
+      sharedRewardRedemptions: sharedRewardVault.redemptions,
       boardSize,
       discoveredEquipmentNames: permanentlyDiscoveredEquipmentNames,
       notificationSettings,
@@ -4580,6 +4630,12 @@ export default function Home() {
           setProfiles(importedProfiles);
           setActiveProfileId(nextActiveProfileId);
           setState(nextActiveProfile.state);
+          setSharedRewardVault(
+            normalizeSharedRewardVault({
+              rewards: archive.sharedRewards,
+              redemptions: archive.sharedRewardRedemptions,
+            })
+          );
           setBoardSize(archive.boardSize);
           setPermanentlyDiscoveredEquipmentNames(
             parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
@@ -4658,6 +4714,7 @@ export default function Home() {
     permanentlyDiscoveredEquipmentNames,
     persistenceReady,
     profiles,
+    sharedRewardVault,
     state,
   ]);
 
@@ -4681,6 +4738,44 @@ export default function Home() {
     if (activeProfileId)
       window.localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
   }, [profiles, activeProfileId, persistenceReady]);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    window.localStorage.setItem(
+      SHARED_REWARD_VAULT_STORAGE_KEY,
+      JSON.stringify(sharedRewardVault)
+    );
+  }, [persistenceReady, sharedRewardVault]);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    const rewards = sharedRewardVault.rewards as Reward[];
+    const rewardRedemptions = sharedRewardVault.redemptions as RewardRedemption[];
+    setState(previous =>
+      JSON.stringify(previous.rewards) === JSON.stringify(rewards) &&
+      JSON.stringify(previous.rewardRedemptions) === JSON.stringify(rewardRedemptions)
+        ? previous
+        : { ...previous, rewards, rewardRedemptions }
+    );
+    setProfiles(previous => {
+      let changed = false;
+      const next = previous.map(profile => {
+        if (
+          JSON.stringify(profile.state.rewards) === JSON.stringify(rewards) &&
+          JSON.stringify(profile.state.rewardRedemptions) ===
+            JSON.stringify(rewardRedemptions)
+        ) {
+          return profile;
+        }
+        changed = true;
+        return {
+          ...profile,
+          state: { ...profile.state, rewards, rewardRedemptions },
+        };
+      });
+      return changed ? next : previous;
+    });
+  }, [persistenceReady, sharedRewardVault]);
 
   useEffect(() => {
     if (!persistenceReady) return;
@@ -4795,6 +4890,19 @@ export default function Home() {
     window.addEventListener("storage", syncStoredProfiles);
     return () => window.removeEventListener("storage", syncStoredProfiles);
   }, [activeProfileId]);
+
+  useEffect(() => {
+    const syncSharedRewardVault = (event: StorageEvent) => {
+      if (event.key !== SHARED_REWARD_VAULT_STORAGE_KEY || !event.newValue) return;
+      try {
+        setSharedRewardVault(normalizeSharedRewardVault(JSON.parse(event.newValue)));
+      } catch {
+        // Ignore malformed updates from another tab.
+      }
+    };
+    window.addEventListener("storage", syncSharedRewardVault);
+    return () => window.removeEventListener("storage", syncSharedRewardVault);
+  }, []);
 
   useEffect(() => {
     const syncGlobalAchievementBonuses = (event: StorageEvent) => {
@@ -10607,6 +10715,12 @@ export default function Home() {
       setProfiles(importedProfiles);
       setActiveProfileId(nextActiveProfileId);
       setState(nextActiveProfile.state);
+      setSharedRewardVault(
+        normalizeSharedRewardVault({
+          rewards: archive.sharedRewards,
+          redemptions: archive.sharedRewardRedemptions,
+        })
+      );
       setBoardSize(archive.boardSize);
       setPermanentlyDiscoveredEquipmentNames(
         parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
@@ -11215,7 +11329,7 @@ export default function Home() {
       showToast("獎勵名稱與金幣需求都要填寫");
       return;
     }
-    setState(previous => {
+    setSharedRewardVault(previous => {
       if (modal?.kind === "reward" && modal.rewardId) {
         return {
           ...previous,
@@ -11239,7 +11353,7 @@ export default function Home() {
         rewards: [
           ...previous.rewards,
           {
-            id: `reward-${Date.now()}`,
+            id: `reward-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             title,
             description:
               rewardDraft.description.trim() || "完成任務後，給自己的小獎勵",
@@ -11267,8 +11381,11 @@ export default function Home() {
     setState(previous => ({
       ...previous,
       coins: previous.coins - reward.cost,
-      rewardRedemptions: [
-        ...previous.rewardRedemptions,
+    }));
+    setSharedRewardVault(previous => ({
+      ...previous,
+      redemptions: [
+        ...previous.redemptions,
         {
           id: `redemption-${redeemedAt}-${Math.random().toString(36).slice(2, 8)}`,
           rewardId: reward.id,
@@ -11289,13 +11406,13 @@ export default function Home() {
     ) {
       return;
     }
-    const previousRewards = state.rewards;
-    setState(previous => ({
+    const previousRewards = sharedRewardVault.rewards;
+    setSharedRewardVault(previous => ({
       ...previous,
       rewards: previous.rewards.filter(item => item.id !== reward.id),
     }));
     showUndoToast(`已刪除「${reward.title}」`, () => {
-      setState(previous => ({ ...previous, rewards: previousRewards }));
+      setSharedRewardVault(previous => ({ ...previous, rewards: previousRewards }));
       clearUndoAction();
       showToast("獎勵已復原");
     });
@@ -15149,14 +15266,14 @@ export default function Home() {
                     <Gift size={15} /> REWARD VAULT
                   </div>
                   <h2>獎勵寶庫</h2>
-                  <p>把努力換成真正想要的休息與小確幸。</p>
+                  <p>所有存檔共用獎勵清單與兌換歷史；金幣仍由目前角色獨立支付。</p>
                 </div>
                 <button className="secondary-button" onClick={openNewReward}>
                   <Plus size={17} /> 自訂獎勵
                 </button>
               </div>
               <div className="reward-grid">
-                {state.rewards.map(reward => {
+                {sharedRewardVault.rewards.map(reward => {
                   const canRedeem = state.coins >= reward.cost;
                   return (
                     <div
@@ -15213,9 +15330,9 @@ export default function Home() {
                       <ScrollText size={14} /> REDEMPTION LOG
                     </div>
                     <h3 id="reward-history-title">兌換歷史</h3>
-                    <p>查看目前角色過去兌換過的獎勵與花費金幣。</p>
+                    <p>查看所有角色共用的兌換紀錄；花費只從目前角色扣除。</p>
                   </div>
-                  <strong>{state.rewardRedemptions.length} 筆紀錄</strong>
+                  <strong>{sharedRewardVault.redemptions.length} 筆紀錄</strong>
                 </div>
                 <label className="reward-history-search">
                   <Search size={15} />
@@ -15233,7 +15350,7 @@ export default function Home() {
                   <div className="reward-history-empty">
                     <ScrollText size={20} />
                     <span>
-                      {state.rewardRedemptions.length === 0
+                      {sharedRewardVault.redemptions.length === 0
                         ? "目前還沒有兌換紀錄"
                         : "找不到符合的兌換紀錄"}
                     </span>

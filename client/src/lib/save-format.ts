@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "questboard-save" as const;
-export const CURRENT_SAVE_SCHEMA_VERSION = 3 as const;
+export const CURRENT_SAVE_SCHEMA_VERSION = 4 as const;
 
 export type SaveArchive = {
   format: typeof SAVE_FORMAT;
@@ -8,6 +8,8 @@ export type SaveArchive = {
   profiles: unknown[];
   activeProfileId: string | null;
   globalPermanentStatAchievementIds: string[];
+  sharedRewards: unknown[];
+  sharedRewardRedemptions: unknown[];
   boardSize: 3 | 4 | 5;
   discoveredEquipmentNames: string[];
   notificationSettings: unknown;
@@ -32,6 +34,25 @@ function normalizeStringArray(value: unknown) {
     : [];
 }
 
+function getLegacyProfileVaults(
+  profiles: unknown[],
+  activeProfileId: string | null
+) {
+  const orderedProfiles = [...profiles].sort((left, right) => {
+    const leftId = asRecord(left).id;
+    const rightId = asRecord(right).id;
+    return leftId === activeProfileId
+      ? -1
+      : rightId === activeProfileId
+        ? 1
+        : 0;
+  });
+  return orderedProfiles.map(profile => {
+    const profileRecord = asRecord(profile);
+    return asRecord(profileRecord.state);
+  });
+}
+
 function migrateToCurrent(value: unknown): SaveArchive {
   const source = asRecord(value);
   const legacyProfiles = Array.isArray(value)
@@ -43,19 +64,33 @@ function migrateToCurrent(value: unknown): SaveArchive {
     typeof source.savedAt === "number" && Number.isFinite(source.savedAt)
       ? source.savedAt
       : Date.now();
+  const activeProfileId =
+    typeof source.activeProfileId === "string" ? source.activeProfileId : null;
+  const profileVaults = getLegacyProfileVaults(legacyProfiles, activeProfileId);
+  const sharedRewards = Array.isArray(source.sharedRewards)
+    ? source.sharedRewards
+    : profileVaults.flatMap(profile =>
+        Array.isArray(profile.rewards) ? profile.rewards : []
+      );
+  const sharedRewardRedemptions = Array.isArray(source.sharedRewardRedemptions)
+    ? source.sharedRewardRedemptions
+    : profileVaults.flatMap(profile =>
+        Array.isArray(profile.rewardRedemptions)
+          ? profile.rewardRedemptions
+          : []
+      );
 
   return {
     format: SAVE_FORMAT,
     schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
     savedAt,
     profiles: legacyProfiles,
-    activeProfileId:
-      typeof source.activeProfileId === "string"
-        ? source.activeProfileId
-        : null,
+    activeProfileId,
     globalPermanentStatAchievementIds: normalizeStringArray(
       source.globalPermanentStatAchievementIds
     ),
+    sharedRewards,
+    sharedRewardRedemptions,
     boardSize: normalizeBoardSize(source.boardSize),
     discoveredEquipmentNames: normalizeStringArray(
       source.discoveredEquipmentNames
@@ -79,7 +114,7 @@ export function createSaveArchive(
 }
 
 /**
- * Parse version 1/2 exports and migrate them to the current envelope.
+ * Parse legacy exports and migrate them to the current envelope.
  * Version 1 was either a bare profile array or an object without a schemaVersion.
  */
 export function parseSaveArchive(raw: string): SaveArchive {
