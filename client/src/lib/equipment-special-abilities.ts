@@ -3,6 +3,12 @@ import {
   getLegendaryWeaponAbilityIdByName,
 } from "./equipment-weapon-abilities";
 
+export const MOUNTAIN_SET_BONUS = {
+  damageReductionPercent: 20,
+  resistancePercent: 25,
+  healingPercentMaxHealth: 1,
+} as const;
+
 export type EquipmentSpecialAbilityId =
   | "law-calibration"
   | "void-gaze"
@@ -277,20 +283,23 @@ export type EquipmentSpecialAbilityEffects = {
   moonStalkerStealthDamageTakenBonusPercent?: number;
   moonStalkerStealthDamageBonusPercent?: number;
   moonStalkerStealthDodgeBonusPercent?: number;
+  moonStalkerStealthDurationTurns?: number;
   moonStalkerMarkChancePercent?: number;
   moonStalkerMarkDefensePiercePercent?: number;
   moonStalkerMarkCritRateBonusPercent?: number;
+  moonStalkerSwordCounterChancePercent?: number;
   moonStalkerSwordCounterDamagePercentStrength?: number;
-  moonStalkerSwordBleedPercentCounterDamage?: number;
+  moonStalkerSwordCounterDamageBonusPerSuccessPercent?: number;
   moonStalkerSwordHealingReductionPercent?: number;
   moonStalkerDaggerDoubleStrikeChancePercent?: number;
   moonStalkerDaggerBonusDamagePercent?: number;
   moonStalkerDaggerDefensePiercePercent?: number;
   moonStalkerBowBlindAccuracyReductionPercent?: number;
+  moonStalkerBowBlindDurationTurns?: number;
   moonStalkerBowGuaranteedHits?: number;
   moonStalkerBowCritRateBonusPercent?: number;
-  moonStalkerStaffFreezeChancePercent?: number;
-  moonStalkerStaffFreezeDurationTurns?: number;
+  moonStalkerStaffFrostChancePercent?: number;
+  moonStalkerStaffFrostDurationTurns?: number;
   moonStalkerStaffEnemyDamageReductionPercent?: number;
   moonStalkerStaffEnemyDefenseBonusPercent?: number;
   moonStalkerStaffBonusDamagePercent?: number;
@@ -300,6 +309,8 @@ export type EquipmentSpecialAbilityEffects = {
   astralSageChestShieldConversionPercent?: number;
   astralSageChestHighHealthThresholdPercent?: number;
   astralSageChestDamageReductionPercent?: number;
+  astralSageLeggingsProcChancePercent?: number;
+  astralSageLeggingsMaxStacks?: number;
   astralSageLeggingsAttackBonusPercent?: number;
   astralSageLeggingsDotDamagePercentIntelligence?: number;
   astralSageLeggingsDotDurationTurns?: number;
@@ -309,7 +320,7 @@ export type EquipmentSpecialAbilityEffects = {
   astralSageSwordBurstChancePercent?: number;
   astralSageSwordBurstDamagePercentStrength?: number;
   astralSageDaggerPoisonMaxHealthPercent?: number;
-  astralSageDaggerMagicResistanceReductionPercent?: number;
+  astralSageDaggerDefenseReductionPercent?: number;
   astralSageDaggerPoisonDurationTurns?: number;
   astralSageBowBonusDamagePercentIntelligence?: number;
   astralSageBowMagicResistancePiercePercent?: number;
@@ -321,8 +332,11 @@ export type EquipmentSpecialAbilityEffects = {
   titanChestShieldDurationTurns?: number;
   titanChestCooldownTurns?: number;
   titanLeggingsHealMaxHealthPercent?: number;
+  titanLeggingsDefenseBonusPercent?: number;
+  titanLeggingsImmuneToNegativeStatuses?: boolean;
   titanAmuletDefenseToAttackPercent?: number;
   titanAmuletDamageBonusHigherHealthPercent?: number;
+  titanSwordProcChancePercent?: number;
   titanSwordTrueDamageDefensePercent?: number;
   titanSwordStunChanceOnCriticalPercent?: number;
   titanSwordStunDurationTurns?: number;
@@ -330,6 +344,7 @@ export type EquipmentSpecialAbilityEffects = {
   titanDaggerCounterDamageDefensePercent?: number;
   titanDaggerDefenseReductionPercent?: number;
   titanDaggerEffectDurationTurns?: number;
+  titanBowProcChancePercent?: number;
   titanBowDamageBonusDefensePercent?: number;
   titanBowEnemyDamageReductionPercent?: number;
   titanBowEffectDurationTurns?: number;
@@ -372,7 +387,7 @@ export type EquipmentSpecialAbilityEffects = {
   azureDragonChestDurationTurns?: number;
   azureDragonLeggingsCritRateBonusOnDodgePercent?: number;
   azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence?: number;
-  azureDragonAmuletConversionPercent?: number;
+  azureDragonAmuletDamageStatMultiplier?: number;
   azureDragonAmuletHealChancePercent?: number;
   azureDragonAmuletHealMaxHealthPercent?: number;
   azureDragonBowProcChancePercent?: number;
@@ -382,7 +397,7 @@ export type EquipmentSpecialAbilityEffects = {
   genesisBodyHealPercent?: number;
   genesisBodyInvulnerabilityTurns?: number;
   voidArmorDodgeRateBonusPercent?: number;
-  voidArmorCooldownRefreshIntervalMs?: number;
+  voidArmorCooldownReductionCooldownTurns?: number;
   omniscientChestSkillDamageBonusPerStackPercent?: number;
   omniscientChestMaxStacks?: number;
   omniscientChestNextSkillTrueDamagePercent?: number;
@@ -451,10 +466,11 @@ export function resolveAstralEnergyAction(
   twoPieceActive: boolean,
   fourPieceActive: boolean
 ): AstralEnergyResolution {
-  const current = Math.min(4, Math.max(0, Math.floor(currentStacks)));
-  const meteorTriggered = fourPieceActive && damageSkill && current >= 4;
+  const maxStacks = 5;
+  const current = Math.min(maxStacks, Math.max(0, Math.floor(currentStacks)));
+  const meteorTriggered = fourPieceActive && damageSkill && current >= maxStacks;
   const energyStacksForAction = twoPieceActive
-    ? Math.min(4, current + (castsSkill && !meteorTriggered ? 1 : 0))
+    ? Math.min(maxStacks, current + (castsSkill && !meteorTriggered ? 1 : 0))
     : 0;
   const nextEnergyStacks = !twoPieceActive
     ? 0
@@ -462,6 +478,30 @@ export function resolveAstralEnergyAction(
       ? 0
       : energyStacksForAction;
   return { energyStacksForAction, nextEnergyStacks, meteorTriggered };
+}
+
+export type AzureDragonSetAbilityBonusPercent = Record<
+  "health" | "strength" | "defense" | "intelligence",
+  number
+>;
+
+export function resolveAzureDragonSetAbilityBonusPercent(
+  twoPieceActive: boolean,
+  fourPieceActive: boolean,
+  procRolls: number[][] = []
+): AzureDragonSetAbilityBonusPercent {
+  const baseBonusPercent =
+    (twoPieceActive || fourPieceActive ? 5 : 0) +
+    (fourPieceActive ? 8 : 0);
+  const stats = ["health", "strength", "defense", "intelligence"] as const;
+  return Object.fromEntries(
+    stats.map((stat, index) => {
+      const additionalProcs = fourPieceActive
+        ? (procRolls[index] ?? []).slice(0, 3).filter(roll => roll < 0.15).length
+        : 0;
+      return [stat, baseBonusPercent + additionalProcs * 8];
+    })
+  ) as AzureDragonSetAbilityBonusPercent;
 }
 
 export type ActiveEquipmentSpecialEffects = {
@@ -512,23 +552,23 @@ const legendaryAbilities: Partial<
   },
   "void-gaze": {
     id: "void-gaze", name: "虛空凝視",
-    description: "成功閃避敵人攻擊後，下一次普通攻擊或技能必定暴擊，並無視目標 25% 物理與魔法防禦。",
-    effects: { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 25 },
+    description: "成功閃避敵人攻擊後，下一次普通攻擊或技能必定暴擊，並無視目標 15% 物理與魔法防禦。",
+    effects: { voidGazeCritAfterDodge: true, voidGazeDefensePiercePercent: 15 },
   },
   "omniscient-vision": {
     id: "omniscient-vision", name: "全知視界",
-    description: "施放技能時有 35% 機率刷新冷卻，並使該次技能傷害提升 30%。",
-    effects: { omniscientSkillRefreshChancePercent: 35, omniscientSkillDamageBonusPercent: 30 },
+    description: "施放技能時有 20% 機率刷新該技能冷卻，並使該次技能傷害提升 15%。",
+    effects: { omniscientSkillRefreshChancePercent: 20, omniscientSkillDamageBonusPercent: 15 },
   },
   "titan-awe": {
     id: "titan-awe", name: "泰坦威壓",
-    description: "受到暴擊時，使該次暴擊傷害降低 80%，並降低敵人攻擊 15%，持續 3 回合。",
-    effects: { titanAweCritDamageReductionPercent: 80, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 },
+    description: "受到暴擊時，使該次暴擊傷害降低 50%，並降低敵人攻擊 15%，持續 3 回合。",
+    effects: { titanAweCritDamageReductionPercent: 50, titanAweEnemyAttackReductionPercent: 15, titanAweDurationTurns: 3 },
   },
   "blood-god-frenzy": {
     id: "blood-god-frenzy", name: "嗜血狂熱",
-    description: "每損失 10% 最大生命值，獲得 6% 物理吸血與 5% 物理傷害加成，最高 5 層。",
-    effects: { bloodFrenzyLifeLossStepPercent: 10, bloodFrenzyLifestealPerStepPercent: 6, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 },
+    description: "每損失 15% 最大生命值，獲得 5% 物理吸血與 5% 物理傷害加成，最高 5 層。",
+    effects: { bloodFrenzyLifeLossStepPercent: 15, bloodFrenzyLifestealPerStepPercent: 5, bloodFrenzyDamagePerStepPercent: 5, bloodFrenzyMaxStacks: 5 },
   },
   "myriad-cosmos": {
     id: "myriad-cosmos", name: "萬象森羅",
@@ -570,8 +610,11 @@ const legendaryAbilities: Partial<
     id: "mountain-leggings",
     name: "山脈壁壘",
     description:
-      "生命值高於 50% 時，防禦提高 10%，物理與魔法傷害抗性各提高 10%。",
+      "生命值低於 50% 時，防禦提高 20%，物理與魔法傷害抗性各提高 5%；高於 50% 時，防禦與物理、魔法傷害抗性各提高 10%。",
     effects: {
+      mountainDefenseBelowHalfHealthPercent: 20,
+      mountainPhysicalResistanceBelowHalfHealthPercent: 5,
+      mountainMagicResistanceBelowHalfHealthPercent: 5,
       mountainDefenseAboveHalfHealthPercent: 10,
       mountainPhysicalResistanceAboveHalfHealthPercent: 10,
       mountainMagicResistanceAboveHalfHealthPercent: 10,
@@ -703,9 +746,9 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-vision",
     name: "夜魔視界",
     description:
-      "命中時竊取目標 10% 攻擊力並轉為自身攻擊加成，持續 3 回合；暴擊傷害提高 20%。",
+      "命中時竊取目標 5% 攻擊力轉為固定攻擊加成，並使攻擊傷害提高 10%，持續 3 回合；暴擊傷害提高 20%。",
     effects: {
-      moonStalkerEnemyAttackStealPercent: 10,
+      moonStalkerEnemyAttackStealPercent: 5,
       moonStalkerAttackBonusPercent: 10,
       moonStalkerCriticalDamageBonusPercent: 20,
       moonStalkerEffectDurationTurns: 3,
@@ -715,10 +758,10 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-chest",
     name: "深淵護體",
     description:
-      "成功閃避時恢復最大生命值的 3%，並獲得持續 1 回合、使下一次受傷降低 30% 的暗影殘像。",
+      "成功閃避時恢復最大生命值的 3%，並獲得持續 1 回合、使下一次受傷降低 20% 的暗影殘像。",
     effects: {
       moonStalkerDodgeHealMaxHealthPercent: 3,
-      moonStalkerAfterimageDamageReductionPercent: 30,
+      moonStalkerAfterimageDamageReductionPercent: 20,
       moonStalkerEffectDurationTurns: 1,
     },
   },
@@ -726,56 +769,59 @@ const legendaryAbilities: Partial<
     id: "moon-stalker-leggings",
     name: "夜魔遁術",
     description:
-      "生命低於 40% 時每場戰鬥首次進入暗影潛行：閃避 +25%、傷害 +50%，但受到傷害 +30%。",
+      "生命低於 40% 時每場戰鬥首次進入暗影潛行：閃避 +20%、傷害 +30%，但受到傷害 +30%，持續 3 回合。",
     effects: {
       moonStalkerLeggingsHealthThresholdPercent: 40,
       moonStalkerStealthDamageTakenBonusPercent: 30,
-      moonStalkerStealthDamageBonusPercent: 50,
-      moonStalkerStealthDodgeBonusPercent: 25,
+      moonStalkerStealthDamageBonusPercent: 30,
+      moonStalkerStealthDodgeBonusPercent: 20,
+      moonStalkerStealthDurationTurns: 3,
     },
   },
   "moon-stalker-amulet": {
     id: "moon-stalker-amulet",
     name: "月蝕印記",
     description:
-      "造成傷害時有 20% 機率標記目標；攻擊被標記目標時穿透 20% 防禦並提高暴擊率 15%。",
+      "造成傷害時有 20% 機率標記目標；攻擊被標記目標時穿透 20% 防禦並提高暴擊率 10%。",
     effects: {
       moonStalkerMarkChancePercent: 20,
       moonStalkerMarkDefensePiercePercent: 20,
-      moonStalkerMarkCritRateBonusPercent: 15,
+      moonStalkerMarkCritRateBonusPercent: 10,
     },
   },
   "astral-sage-vision": {
     id: "astral-sage-vision",
     name: "星辰啟示",
     description:
-      "施放技能後有 30% 機率使該技能冷卻立即減少 2 回合，並使下一擊傷害提高 15%。",
+      "施放技能後有 30% 機率使該技能冷卻立即減少 1 回合，並使下一擊傷害提高 10%。",
     effects: {
       astralSageSkillProcChancePercent: 30,
-      astralSageCooldownReductionTurns: 2,
-      astralSageNextAttackDamageBonusPercent: 15,
+      astralSageCooldownReductionTurns: 1,
+      astralSageNextAttackDamageBonusPercent: 10,
     },
   },
   "astral-sage-chest": {
     id: "astral-sage-chest",
     name: "真理視界",
     description:
-      "受到攻擊時將所受傷害的 15% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 20%。",
+      "受到攻擊時將所受傷害的 5% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 15%。",
     effects: {
-      astralSageChestShieldConversionPercent: 15,
+      astralSageChestShieldConversionPercent: 5,
       astralSageChestHighHealthThresholdPercent: 70,
-      astralSageChestDamageReductionPercent: 20,
-      enemyDamageReductionAbove70HealthPercent: 20,
+      astralSageChestDamageReductionPercent: 15,
+      enemyDamageReductionAbove70HealthPercent: 15,
     },
   },
   "astral-sage-leggings": {
     id: "astral-sage-leggings",
     name: "星軌步履",
     description:
-      "施放攻擊後留下星光殘留：攻擊提高 12%，目標每回合受到相當於智力 60% 的奧術傷害，持續 3 回合。",
+      "施放攻擊後有 40% 機率留下星光殘留：攻擊提高 10%，最多 3 層；目標每回合受到相當於智力 30% 的奧術傷害，持續 3 回合。",
     effects: {
-      astralSageLeggingsAttackBonusPercent: 12,
-      astralSageLeggingsDotDamagePercentIntelligence: 60,
+      astralSageLeggingsProcChancePercent: 40,
+      astralSageLeggingsMaxStacks: 3,
+      astralSageLeggingsAttackBonusPercent: 10,
+      astralSageLeggingsDotDamagePercentIntelligence: 30,
       astralSageLeggingsDotDurationTurns: 3,
     },
   },
@@ -793,21 +839,21 @@ const legendaryAbilities: Partial<
     id: "astral-sage-sword",
     name: "星輝魔刃",
     description:
-      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成物理與奧術雙重爆發。",
+      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成相當於物理攻擊 50% 的奧術傷害。",
     effects: {
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
-      astralSageSwordBurstDamagePercentStrength: 30,
+      astralSageSwordBurstDamagePercentStrength: 50,
     },
   },
   "astral-sage-dagger": {
     id: "astral-sage-dagger",
     name: "毒棘星閃",
     description:
-      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低魔法抗性 15%。",
+      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低防禦 10%。",
     effects: {
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     },
   },
@@ -815,10 +861,10 @@ const legendaryAbilities: Partial<
     id: "astral-sage-bow",
     name: "月弦星箭",
     description:
-      "普通攻擊額外造成相當於智力 120% 的魔法傷害，無視目標 20% 魔法防禦。",
+      "普通攻擊額外造成相當於智力 60% 的魔法傷害，無視目標 10% 魔法防禦。",
     effects: {
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     },
   },
   "astral-sage-staff": {
@@ -848,10 +894,10 @@ const legendaryAbilities: Partial<
   "low-health-resistance": {
     id: "low-health-resistance",
     name: "山脈守護",
-    description: "生命值低於 50% 時，物理與魔法傷害抗性各提高 15%。",
+    description: "生命值低於 50% 時，物理與魔法傷害抗性各提高 10%。",
     effects: {
-      physicalResistanceBelowHalfHealthPercent: 15,
-      magicResistanceBelowHalfHealthPercent: 15,
+      physicalResistanceBelowHalfHealthPercent: 10,
+      magicResistanceBelowHalfHealthPercent: 10,
     },
   },
   "phoenix-rebirth": {
@@ -936,9 +982,9 @@ const legendaryAbilities: Partial<
   "titan-bastion-helmet": {
     id: "titan-bastion-helmet",
     name: "山脈硬化",
-    description: "受到傷害時，將該次傷害的 12% 轉化為護盾，持續 3 回合。",
+    description: "受到傷害時，將該次傷害的 5% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
     effects: {
-      titanHelmetShieldFromDamagePercent: 12,
+      titanHelmetShieldFromDamagePercent: 5,
       titanHelmetShieldDurationTurns: 3,
     },
   },
@@ -946,10 +992,10 @@ const legendaryAbilities: Partial<
     id: "titan-bastion-chest",
     name: "巨神守護",
     description:
-      "每受擊 4 次，獲得總防禦力 300% 的護盾，持續 2 回合；冷卻 5 回合。",
+      "每受擊 4 次，獲得總防禦力 100% 的護盾，持續 2 回合；冷卻 5 回合。",
     effects: {
       titanChestHitsToTrigger: 4,
-      titanChestShieldDefenseMultiplier: 300,
+      titanChestShieldDefenseMultiplier: 100,
       titanChestShieldDurationTurns: 2,
       titanChestCooldownTurns: 5,
     },
@@ -958,17 +1004,21 @@ const legendaryAbilities: Partial<
     id: "titan-bastion-leggings",
     name: "不動根基",
     description:
-      "免疫所有負面與控制效果；每回合恢復最大生命值 5%，防禦力提高 10%。",
-    effects: { titanLeggingsHealMaxHealthPercent: 5 },
+      "免疫所有負面與控制效果；每回合恢復最大生命值 3%，防禦力提高 10%。",
+    effects: {
+      titanLeggingsHealMaxHealthPercent: 3,
+      titanLeggingsDefenseBonusPercent: 10,
+      titanLeggingsImmuneToNegativeStatuses: true,
+    },
   },
   "titan-bastion-amulet": {
     id: "titan-bastion-amulet",
     name: "巨獸獵殺",
     description:
-      "將總防禦力的 15% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 18%。",
+      "將總防禦力的 10% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 10%。",
     effects: {
-      titanAmuletDefenseToAttackPercent: 15,
-      titanAmuletDamageBonusHigherHealthPercent: 18,
+      titanAmuletDefenseToAttackPercent: 10,
+      titanAmuletDamageBonusHigherHealthPercent: 10,
     },
   },
   "storm-sword-soul-helmet": {
@@ -1008,11 +1058,11 @@ const legendaryAbilities: Partial<
     id: "storm-sword-soul-amulet",
     name: "時空雷印",
     description:
-      "每次暴擊有 25% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +10% 增益（最多 3 層，持續 3 回合）。",
+      "每次暴擊有 25% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +8% 增益（最多 3 層，持續 3 回合）。",
     effects: {
       stormAmuletProcChancePercent: 25,
       stormAmuletCooldownReductionTurns: 1,
-      stormAmuletAttackBonusPercent: 10,
+      stormAmuletAttackBonusPercent: 8,
       stormAmuletMaxStacks: 3,
       stormAmuletDurationTurns: 3,
     },
@@ -1049,23 +1099,23 @@ const legendaryAbilities: Partial<
   },
   "void-phase-chest": {
     id: "void-phase-chest", name: "相位轉移",
-    description: "閃避率提高 10%；成功閃避時刷新所有技能冷卻（每 2 秒最多觸發一次）。",
-    effects: { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownRefreshIntervalMs: 2000 },
+    description: "閃避率提高 10%；成功閃避時使所有技能冷卻減少 1 回合（每 3 回合最多觸發一次）。",
+    effects: { voidArmorDodgeRateBonusPercent: 10, voidArmorCooldownReductionCooldownTurns: 3 },
   },
   "omniscient-elemental-chest": {
     id: "omniscient-elemental-chest", name: "元素共鳴",
-    description: "施放技能獲得 1 層元素共鳴，每層技能傷害 +8%，最多 3 層；滿層後下一個傷害技能追加相當於該技能傷害 60% 的真實傷害。",
-    effects: { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 60 },
+    description: "施放技能獲得 1 層元素共鳴，每層技能傷害 +8%，最多 3 層；滿層後下一個傷害技能追加相當於該技能傷害 35% 的真實傷害。",
+    effects: { omniscientChestSkillDamageBonusPerStackPercent: 8, omniscientChestMaxStacks: 3, omniscientChestNextSkillTrueDamagePercent: 35 },
   },
   "eternal-fortress-chest": {
     id: "eternal-fortress-chest", name: "不動如山",
-    description: "每回合及受到傷害時獲得 1 層岩甲；每層使物理與魔法減傷 +3%，最多 10 層，滿層時額外減傷 20%。",
-    effects: { eternalFortressDamageReductionPercentPerStack: 3, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 20 },
+    description: "每回合及受到傷害時獲得 1 層岩甲；每層使物理與魔法減傷 +2%，最多 10 層，滿層時額外減傷 10%。",
+    effects: { eternalFortressDamageReductionPercentPerStack: 2, eternalFortressMaxStacks: 10, eternalFortressMaxStackDamageReductionPercent: 10 },
   },
   "slaying-armor-chest": {
     id: "slaying-armor-chest", name: "血肉獻祭",
-    description: "每回合損失最大生命值 8%；攻擊額外造成最大生命值 5% 的物理傷害，命中後恢復該次攻擊傷害的 10%。",
-    effects: { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 10 },
+    description: "每回合損失最大生命值 8%；攻擊額外造成最大生命值 5% 的物理傷害，命中後恢復該次攻擊傷害的 5%。",
+    effects: { slayingArmorSelfDamageMaxHealthPercent: 8, slayingArmorBonusDamageMaxHealthPercent: 5, slayingArmorLifestealPercent: 5 },
   },
   "star-creation-chest": {
     id: "star-creation-chest", name: "星辰力場",
@@ -1076,20 +1126,20 @@ const legendaryAbilities: Partial<
     id: "azure-dragon-leggings",
     name: "影月龍行",
     description:
-      "成功閃避後，下一次攻擊暴擊率 +25%，並額外造成自身力量與智力總和 50% 的傷害。",
+      "成功閃避後，下一次攻擊暴擊率 +10%，並額外造成自身力量與智力總和 30% 的傷害。",
     effects: {
-      azureDragonLeggingsCritRateBonusOnDodgePercent: 25,
-      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 50,
+      azureDragonLeggingsCritRateBonusOnDodgePercent: 10,
+      azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 30,
     },
   },
   "azure-dragon-amulet": {
     id: "azure-dragon-amulet",
     name: "星核龍脈",
     description:
-      "力量的 20% 轉化為智力、智力的 20% 轉化為力量；每施放技能或觸發暴擊時有 35% 機率恢復最大生命值 3%。",
+      "傷害計算改為（力量 + 智力）× 3/2；每施放技能或觸發暴擊時有 25% 機率恢復最大生命值 3%。",
     effects: {
-      azureDragonAmuletConversionPercent: 20,
-      azureDragonAmuletHealChancePercent: 35,
+      azureDragonAmuletDamageStatMultiplier: 1.5,
+      azureDragonAmuletHealChancePercent: 25,
       azureDragonAmuletHealMaxHealthPercent: 3,
     },
   },
@@ -1507,6 +1557,31 @@ export function resolveDodgeCounterState(
     : previousState;
 }
 
+export function canTriggerVoidPhaseCooldownReduction(
+  currentTurn: number,
+  lastTriggeredTurn: number | undefined,
+  cooldownTurns: number
+): boolean {
+  return (
+    currentTurn >= 1 &&
+    (lastTriggeredTurn === undefined ||
+      currentTurn - lastTriggeredTurn >= Math.max(1, cooldownTurns))
+  );
+}
+
+export function reduceSkillCooldownsByTurns(
+  cooldowns: Record<string, number>,
+  turnsToReduce: number
+): Record<string, number> {
+  const reduction = Math.max(0, Math.floor(turnsToReduce));
+  return Object.fromEntries(
+    Object.entries(cooldowns).map(([skillId, turnsRemaining]) => [
+      skillId,
+      Math.max(0, turnsRemaining - reduction),
+    ])
+  );
+}
+
 export function resolveGaleStackCount(
   currentStacks: number,
   successfullyDodged: boolean,
@@ -1571,6 +1646,37 @@ export function resolveDivineShieldDamage(
       used: state.used || trigger,
     },
   };
+}
+
+
+export function resolveNonStackingShield(
+  currentShield: number,
+  generatedShield: number,
+  triggered: boolean
+): number {
+  return Math.max(0, Math.floor(triggered ? generatedShield : currentShield));
+}
+
+export function calculateAzureDragonAmuletBaseDamage(
+  strength: number,
+  intelligence: number,
+  multiplier = 1.5
+): number {
+  return Math.max(0, Math.floor((strength + intelligence) * multiplier));
+}
+
+export function restoreStormPhoenixHealth(
+  currentHealth: number,
+  maximumHealth: number,
+  healPercent: number,
+  triggered: boolean
+): number {
+  return triggered
+    ? Math.min(
+        maximumHealth,
+        Math.max(0, currentHealth) + Math.floor(maximumHealth * (healPercent / 100))
+      )
+    : currentHealth;
 }
 
 export function resolveLethalProtection(

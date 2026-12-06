@@ -21,6 +21,7 @@ export type SkillStatusKind =
   | "光束殘影"
   | "聖光陣界"
   | "月蝕印記"
+  | "結霜"
   | "流血"
   | "霜月遲緩"
   | "星光殘留"
@@ -33,6 +34,8 @@ export type SkillStatusEffect = {
   chance: number;
   durationTurns: number;
   damagePerTurn: number;
+  targetMonsterMemberId?: string;
+  attackPowerReductionFlat?: number;
   damagePercentOfSkill?: number;
   damageReductionPercent?: number;
   breakDamageThreshold?: number;

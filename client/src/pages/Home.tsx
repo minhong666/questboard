@@ -66,6 +66,7 @@ import {
   getEquipmentRequiredJobClassName,
   getEquipmentAffixBonuses,
   getEquipmentSetBonuses,
+  getEquipmentSetFamilyId,
   getLootProbabilitySummary,
   LOOT_RARITY_CLASS,
   LOOT_RARITIES,
@@ -125,6 +126,7 @@ import {
   parseDiscoveredEquipmentNames,
 } from "../lib/equipment-codex";
 import {
+  calculateAzureDragonAmuletBaseDamage,
   getSpacetimeReversalHeal,
   advanceAsuraCritStackTurns,
   getActiveLegendaryEquipmentSetBonuses,
@@ -132,31 +134,45 @@ import {
   getEquipmentSpecialAbility,
   getLeviathanHealing,
   resolveAstralEnergyAction,
+  resolveAzureDragonSetAbilityBonusPercent,
   getStarCoreShieldGain,
   expireStarCoreShieldAtTurnEnd,
+  canTriggerVoidPhaseCooldownReduction,
+  reduceSkillCooldownsByTurns,
   resolveStarCoreShieldDamage,
   resolveDivineShieldDamage,
   resolveDodgeCounterState,
   resolveGaleStackCount,
   resolveAstralLeggingsSkillEffect,
   resolveLethalProtection,
+  resolveNonStackingShield,
+  restoreStormPhoenixHealth,
   resolveShadowmoonLethalEvasion,
   rollMedusaEyeProc,
   rollSolarEyeProc,
   rollSpacetimeReversal,
   rollTruthDoubleCast,
+  MOUNTAIN_SET_BONUS,
   type DivineShieldState,
 } from "../lib/equipment-special-abilities";
 import {
   INITIAL_WEAPON_PASSIVE_BATTLE_STATE,
   advanceIronGuardStacks,
   advanceWeaponTimedBuffs,
+  canTriggerArcaneEcho,
   getDawnWardenBowSharedDamage,
   getDawnWardenSanctuaryDamage,
   getWeaponTimedBuffBonuses,
+  isArcaneEchoEligibleSkill,
   rollPercentChance,
   rollHunterCritStack,
   shouldDawnWardenBowDistributeDamage,
+  calculateMoonStalkerCounterDamage,
+  calculateMoonStalkerDaggerBonusPhysicalDamage,
+  getEffectiveMonsterAttackPower,
+  getMonsterStatusesForTarget,
+  getMoonStalkerStolenAttackPower,
+  rollMoonStalkerCounter,
   type WeaponPassiveBattleState,
   type WeaponTimedBuff,
 } from "../lib/equipment-weapon-combat";
@@ -198,6 +214,11 @@ import { getPlayerLevelStats, getXpForLevel } from "../lib/leveling";
 import { getIntelligenceExperienceBonusPercent } from "../lib/intelligence-special";
 import { GAME_RULES } from "../lib/game-rules";
 import { createSaveArchive, parseSaveArchive } from "../lib/save-format";
+import {
+  mergeRewardVaults,
+  normalizeSharedRewardVault,
+  type SharedRewardVault,
+} from "../lib/reward-vault";
 import {
   createLatestSaveQueue,
   type LatestSaveQueue,
@@ -418,16 +439,20 @@ type BattleState = {
   azureDragonShield?: number;
   azureDragonShieldTurnsRemaining?: number;
   azureDragonShieldLastTriggeredTurn?: number;
+  azureDragonSetAbilityBonusPercent?: Record<AbilityKey, number>;
   moonStalkerSetDodgeStacks?: number;
   moonStalkerSetDodgeTurnsRemaining?: number;
   deepSeaStarCoreUsed?: boolean;
   astralEnergyStacks?: number;
   dawnArmorStacks?: number;
   shadowmoonAttackBonusPercent?: number;
+  shadowmoonAttackBonusFlat?: number;
   shadowmoonAttackBonusTurns?: number;
   shadowmoonAfterimageTurns?: number;
   shadowmoonStealthUsed?: boolean;
   shadowmoonStealthActive?: boolean;
+  shadowmoonStealthTurnsRemaining?: number;
+  moonStalkerCounterStacks?: number;
   moonStalkerGuaranteedHitsRemaining?: number;
   moonStalkerStaffDamageTurns?: number;
   titanBastionState?: TitanBastionBattleState;
@@ -442,7 +467,7 @@ type BattleState = {
   mythicHelmetAweTurnsRemaining?: number;
   genesisChestReviveUsed?: boolean;
   genesisChestInvulnerabilityTurnsRemaining?: number;
-  voidChestLastCooldownRefreshAt?: number;
+  voidChestLastCooldownReductionTurn?: number;
   omniscientChestStacks?: number;
   eternalFortressRockStacks?: number;
   starCreationGlowTurnsRemaining?: number;
@@ -507,6 +532,8 @@ type BattleStatus = {
   element: SkillStatusEffect["element"];
   turnsRemaining: number;
   damagePerTurn: number;
+  targetMonsterMemberId?: string;
+  attackPowerReductionFlat?: number;
   damageReductionPercent?: number;
   breakDamageThreshold?: number;
   breakDamage?: number;
@@ -545,13 +572,20 @@ function applyBattleStatusEffects(
           Math.round((sourceDamage * effect.damagePercentOfSkill) / 100)
         )
       : effect.damagePerTurn;
-    const existing = next.find(status => status.kind === effect.kind);
+    const existing = next.find(
+      status =>
+        status.kind === effect.kind &&
+        status.targetMonsterMemberId === effect.targetMonsterMemberId
+    );
     if (existing) {
       existing.turnsRemaining = Math.max(
         existing.turnsRemaining,
         effect.durationTurns
       );
       existing.damagePerTurn = Math.max(existing.damagePerTurn, damagePerTurn);
+      existing.attackPowerReductionFlat =
+        (existing.attackPowerReductionFlat ?? 0) +
+        (effect.attackPowerReductionFlat ?? 0);
       existing.armorReductionPercent = Math.max(
         existing.armorReductionPercent ?? 0,
         effect.armorReductionPercent ?? 0
@@ -590,6 +624,8 @@ function applyBattleStatusEffects(
         element: effect.element,
         turnsRemaining: effect.durationTurns,
         damagePerTurn,
+        targetMonsterMemberId: effect.targetMonsterMemberId,
+        attackPowerReductionFlat: effect.attackPowerReductionFlat,
         damageReductionPercent: effect.damageReductionPercent,
         breakDamageThreshold: effect.breakDamageThreshold,
         breakDamage: effect.breakDamage,
@@ -1052,6 +1088,7 @@ const BOARD_SIZE_KEY = "questboard-board-size-v1";
 const ACTIVE_PROFILE_KEY = "questboard-active-profile-v1";
 const GLOBAL_PERMANENT_STAT_ACHIEVEMENTS_KEY =
   "questboard-global-permanent-stat-achievements-v1";
+const SHARED_REWARD_VAULT_STORAGE_KEY = "questboard-shared-reward-vault-v1";
 const HEALTH_RECOVERY_INTERVAL_MINUTES =
   GAME_RULES.health.recoveryIntervalMinutes;
 const HEALTH_RECOVERY_INTERVAL_MS =
@@ -2679,6 +2716,46 @@ function loadProfiles(): SaveProfile[] {
   }
 }
 
+function loadSharedRewardVault(): SharedRewardVault {
+  if (typeof window === "undefined") {
+    return mergeRewardVaults([], defaultRewards);
+  }
+
+  try {
+    const stored = window.localStorage.getItem(SHARED_REWARD_VAULT_STORAGE_KEY);
+    if (stored !== null) {
+      const parsed: unknown = JSON.parse(stored);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as Record<string, unknown>).rewards) &&
+        Array.isArray((parsed as Record<string, unknown>).redemptions)
+      ) {
+        return normalizeSharedRewardVault(parsed);
+      }
+    }
+  } catch {
+    // Invalid or unavailable shared data falls back to the profile migration.
+  }
+
+  const activeProfileId = loadActiveProfileId();
+  const profiles = loadProfiles().sort((left, right) =>
+    left.id === activeProfileId ? -1 : right.id === activeProfileId ? 1 : 0
+  );
+  const sources = profiles.map(profile => ({
+    rewards: profile.state.rewards,
+    rewardRedemptions: profile.state.rewardRedemptions,
+  }));
+  if (sources.length === 0) {
+    const legacyState = loadState();
+    sources.push({
+      rewards: legacyState.rewards,
+      rewardRedemptions: legacyState.rewardRedemptions,
+    });
+  }
+  return mergeRewardVaults(sources, defaultRewards);
+}
+
 function getGlobalPermanentStatAchievementIdsFromProfiles(
   profiles: SaveProfile[]
 ) {
@@ -3062,6 +3139,8 @@ export default function Home() {
     normalizeProfileLoot(loadState())
   );
   const [profiles, setProfiles] = useState<SaveProfile[]>(() => loadProfiles());
+  const [sharedRewardVault, setSharedRewardVault] =
+    useState<SharedRewardVault>(() => loadSharedRewardVault());
   const [globalPermanentStatAchievementIds, setGlobalPermanentStatAchievementIds] =
     useState<string[]>(() => loadGlobalPermanentStatAchievementIds());
   const [permanentlyDiscoveredEquipmentNames, setPermanentlyDiscoveredEquipmentNames] =
@@ -3248,11 +3327,11 @@ export default function Home() {
   const player = useMemo(() => getPlayerStats(state.totalXp), [state.totalXp]);
   const filteredRewardRedemptions = useMemo(() => {
     const query = rewardHistoryQuery.trim().toLowerCase();
-    return state.rewardRedemptions
+    return sharedRewardVault.redemptions
       .filter(entry => !query || entry.title.toLowerCase().includes(query))
       .slice()
       .sort((a, b) => b.redeemedAt - a.redeemedAt);
-  }, [rewardHistoryQuery, state.rewardRedemptions]);
+  }, [rewardHistoryQuery, sharedRewardVault.redemptions]);
   const soulMemory = useMemo(
     () => getSoulMemory(profiles, state),
     [profiles, state]
@@ -3648,80 +3727,75 @@ export default function Home() {
     equippedChestAbility?.id,
     equippedLeggingsAbility?.id
   );
-  const astralSageActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `astral-sage-${rarity}`
+  const getSetPieceCount = (familyId: string) =>
+    equippedItems.filter(
+      item => getEquipmentSetFamilyId(item.setId) === familyId
     ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const astralSageSetPieceCount = getSetPieceCount("astral-sage");
+  const astralSageActiveSets =
+    astralSageSetPieceCount >= 2
+      ? [{ equippedCount: astralSageSetPieceCount }]
+      : [];
   const astralSageTwoPieceActive = astralSageActiveSets.length > 0;
   const astralSageFourPieceActive = astralSageActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const dawnWardenActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `dawn-warden-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const dawnWardenSetPieceCount = getSetPieceCount("dawn-warden");
+  const dawnWardenActiveSets =
+    dawnWardenSetPieceCount >= 2
+      ? [{ equippedCount: dawnWardenSetPieceCount }]
+      : [];
   const dawnWardenTwoPieceActive = dawnWardenActiveSets.length > 0;
   const dawnWardenFourPieceActive = dawnWardenActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const moonStalkerActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `moon-stalker-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const moonStalkerSetPieceCount = getSetPieceCount("moon-stalker");
+  const moonStalkerActiveSets =
+    moonStalkerSetPieceCount >= 2
+      ? [{ equippedCount: moonStalkerSetPieceCount }]
+      : [];
   const moonStalkerTwoPieceActive = moonStalkerActiveSets.length > 0;
   const moonStalkerFourPieceActive = moonStalkerActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const titanBastionActiveSets = (["傳說", "神話"] as const).flatMap(rarity => {
-    const equippedCount = equippedItems.filter(
-      item => item.setId === `titan-bastion-${rarity}`
-    ).length;
-    return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-  });
+  const titanBastionSetPieceCount = getSetPieceCount("titan-bastion");
+  const titanBastionActiveSets =
+    titanBastionSetPieceCount >= 2
+      ? [{ equippedCount: titanBastionSetPieceCount }]
+      : [];
   const titanBastionTwoPieceActive = titanBastionActiveSets.length > 0;
   const titanBastionFourPieceActive = titanBastionActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const stormSwordSoulActiveSets = (["傳說", "神話"] as const).flatMap(
-    rarity => {
-      const equippedCount = equippedItems.filter(
-        item => item.setId === `storm-sword-${rarity}`
-      ).length;
-      return equippedCount >= 2 ? [{ rarity, equippedCount }] : [];
-    }
-  );
+  const stormSwordSoulSetPieceCount = getSetPieceCount("storm-sword");
+  const stormSwordSoulActiveSets =
+    stormSwordSoulSetPieceCount >= 2
+      ? [{ equippedCount: stormSwordSoulSetPieceCount }]
+      : [];
   const stormSwordSoulTwoPieceActive = stormSwordSoulActiveSets.length > 0;
   const stormSwordSoulFourPieceActive = stormSwordSoulActiveSets.some(
     set => set.equippedCount >= 4
   );
-  const titanBastionAnyFourPieceActive = [
-    "普通",
-    "精良",
-    "稀有",
-    "史詩",
-    "傳說",
-    "神話",
-  ].some(
-    rarity =>
-      equippedItems.filter(item => item.setId === `titan-bastion-${rarity}`)
-        .length >= 4
+  const azureDragonSetPieceCount = getSetPieceCount("azure-dragon");
+  const azureDragonActiveSets =
+    azureDragonSetPieceCount >= 2
+      ? [{ equippedCount: azureDragonSetPieceCount }]
+      : [];
+  const azureDragonTwoPieceActive = azureDragonActiveSets.length > 0;
+  const azureDragonFourPieceActive = azureDragonActiveSets.some(
+    set => set.equippedCount >= 4
   );
+  const titanBastionAnyFourPieceActive = titanBastionSetPieceCount >= 4;
   const activeLegendarySpecialSetEntries = [
     ...dawnWardenActiveSets.map(set => ({
       active: true,
-      name: `曙光聖衛·${set.rarity}`,
+      name: "曙光聖衛套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【聖光護體】：受到傷害時有 20% 機率生成持續 2 回合、可吸收該次傷害 50% 的護盾。" : ""}${set.equippedCount >= 4 ? " 4 件【曙光反噬】：受到傷害時，將該次實際承受傷害的 10% 以真實傷害反彈給攻擊者。" : ""}`,
     })),
     ...moonStalkerActiveSets.map(set => ({
       active: true,
-      name: `影月獵行·${set.rarity}`,
+      name: "影月獵行套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【影化步法】：每次成功閃避後，下一擊物理／魔法傷害 +15%，並無視目標 10% 防禦。" : ""}${set.equippedCount >= 4 ? " 4 件【月影殘響】：暴擊時有 30% 機率將該次暴擊傷害的 25% 擴散至周圍敵人，並獲得 1 層閃避率 +5%（持續 2 回合，最多 3 層）。" : ""}`,
     })),
@@ -3737,27 +3811,33 @@ export default function Home() {
     },
     ...astralSageActiveSets.map(set => ({
       active: true,
-      name: `星界賢者·${set.rarity}｜星能效果`,
+      name: "星界賢者｜星能效果",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
-      description: `${set.equippedCount >= 2 ? "2 件【星能湧動】：每次施放技能獲得 1 層星能（最多 4 層），每層提升魔法傷害 3% 與技能暴擊率 2%。" : ""}${set.equippedCount >= 4 ? " 4 件【星辰隕落】：星能滿 4 層後，下次施放傷害技能額外召喚星辰隕石，對目標及周圍敵人造成智力 300% 的範圍奧術傷害。" : ""}`,
+      description: `${set.equippedCount >= 2 ? "2 件【星能湧動】：每次施放技能獲得 1 層星能（最多 5 層），每層提升魔法傷害 3% 與技能傷害 2%。" : ""}${set.equippedCount >= 4 ? " 4 件【星辰隕落】：星能滿 5 層後，下次施放傷害技能額外召喚星辰隕石，對目標及周圍敵人造成智力 100% 的範圍奧術傷害。" : ""}`,
     })),
     ...titanBastionActiveSets.map(set => ({
       active: true,
-      name: `鐵壁巨神·${set.rarity}`,
+      name: "鐵壁巨神套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
-      description: `${set.equippedCount >= 2 ? "2 件【鐵壁防護】：受到傷害降低 25%；首次受到致命傷害時啟動 2 回合無敵（每場戰鬥 1 次）。" : ""}${set.equippedCount >= 4 ? " 4 件【不動震懾】：受到攻擊時有 30% 機率使攻擊者造成傷害降低 20%，持續 2 回合；並有 50% 機率使其暈眩 1 回合。" : ""}`,
+      description: `${set.equippedCount >= 2 ? "2 件【鐵壁防護】：受到傷害降低 20%；首次受到致命傷害時啟動 1 回合無敵（每場戰鬥 1 次）。" : ""}${set.equippedCount >= 4 ? " 4 件【不動震懾】：受到攻擊時有 30% 機率使攻擊者造成傷害降低 20%，持續 2 回合；並有 50% 機率使其暈眩 1 回合。" : ""}`,
     })),
     ...stormSwordSoulActiveSets.map(set => ({
       active: true,
-      name: `風暴劍魂·${set.rarity}`,
+      name: "風暴劍魂套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
       description: `${set.equippedCount >= 2 ? "2 件【雷霆感應】：攻擊命中時有 20% 機率使目標感電，受到的所有傷害提高 15%，持續 3 回合。" : ""}${set.equippedCount >= 4 ? " 4 件【風暴連擊】：每次暴擊使自身攻擊 +5%、暴擊傷害 +4%，最多 5 層，持續 3 回合。" : ""}`,
+    })),
+    ...azureDragonActiveSets.map(set => ({
+      active: true,
+      name: "蒼龍天命套裝",
+      pieceCount: set.equippedCount >= 4 ? 4 : 2,
+      description: `${set.equippedCount >= 2 ? "2 件【龍脊加護】：生命、力量、防禦、智力提升 5%。" : ""}${set.equippedCount >= 4 ? " 4 件【原初聖龍】：生命、力量、防禦、智力提升 8%；每項能力各有 3 次獨立 15% 機率額外提升 8%，成功加成持續至戰鬥結束。" : ""}`,
     })),
     {
       active: activeLegendarySetBonuses.mountain,
       name: "永恆山脈套裝",
       description:
-        "受到傷害減少 35% · 物理／魔法抗性 +50% · 每回合恢復最大生命 2%",
+        `受到傷害減少 ${MOUNTAIN_SET_BONUS.damageReductionPercent}% · 物理／魔法抗性 +${MOUNTAIN_SET_BONUS.resistancePercent}% · 每回合恢復最大生命 ${MOUNTAIN_SET_BONUS.healingPercentMaxHealth}%`,
     },
     {
       active: activeLegendarySetBonuses.gale,
@@ -3777,17 +3857,6 @@ export default function Home() {
     state.abilities.strength +
     classDefinition.bonuses.strength +
     equipmentBonuses.abilities.strength;
-  const azureDragonConversionPercent =
-    equippedAmuletAbility?.id === "azure-dragon-amulet"
-      ? (equippedAmuletAbility.effects.azureDragonAmuletConversionPercent ??
-          20) / 100
-      : 0;
-  const azureDragonConvertedStrength = Math.floor(
-    intelligenceBeforeLegendarySet * azureDragonConversionPercent
-  );
-  const azureDragonConvertedIntelligence = Math.floor(
-    strengthBeforeLegendarySet * azureDragonConversionPercent
-  );
   const titanBastionConvertedDefense =
     equippedAmuletAbility?.id === "titan-bastion-amulet"
       ? Math.floor(
@@ -3803,7 +3872,7 @@ export default function Home() {
                 )
               : 0)) *
             ((equippedAmuletAbility.effects.titanAmuletDefenseToAttackPercent ??
-              15) /
+              10) /
               100)
         )
       : 0;
@@ -3821,18 +3890,18 @@ export default function Home() {
       achievementStatBonus.strength +
       classDefinition.bonuses.strength +
       equipmentBonuses.abilities.strength +
-      titanBastionConvertedDefense +
-      azureDragonConvertedStrength,
-    defense:
-      state.abilities.defense +
-      achievementStatBonus.defense +
-      classDefinition.bonuses.defense +
-      equipmentBonuses.abilities.defense,
+      titanBastionConvertedDefense,
+    defense: Math.round(
+      (state.abilities.defense +
+        achievementStatBonus.defense +
+        classDefinition.bonuses.defense +
+        equipmentBonuses.abilities.defense) *
+        (equippedLeggingsAbility?.id === "titan-bastion-leggings" ? 1.1 : 1)
+    ),
     intelligence:
       intelligenceBeforeLegendarySet +
       achievementStatBonus.intelligence +
-      titanBastionConvertedDefense +
-      azureDragonConvertedIntelligence,
+      titanBastionConvertedDefense,
   };
   const archerTalentBonuses = getArcherTalentBonuses(
     state.archerDodgeFailStacks
@@ -4249,7 +4318,19 @@ export default function Home() {
       soulMemory,
       state.currentHealth
     );
-  const battleAbilities = battleCombatant.abilities;
+  const azureDragonSetAbilityBonusPercent =
+    battle?.azureDragonSetAbilityBonusPercent;
+  const scaleBattleAbility = (key: AbilityKey) =>
+    Math.floor(
+      battleCombatant.abilities[key] *
+        (1 + (azureDragonSetAbilityBonusPercent?.[key] ?? 0) / 100)
+    );
+  const battleAbilities: CharacterAbilities = {
+    health: scaleBattleAbility("health"),
+    strength: scaleBattleAbility("strength"),
+    defense: scaleBattleAbility("defense"),
+    intelligence: scaleBattleAbility("intelligence"),
+  };
   const battleLevel = battleCombatant.level;
   const battleArcherDodgeFailStacks = isSoulTrialBattle
     ? (battle?.archerDodgeFailStacks ?? 0)
@@ -4420,7 +4501,15 @@ export default function Home() {
     activeBattleMonster ?? dailyMonsters[0] ?? allAvailableMonsters[0] ?? null;
   const getSkillDamagePreview = (skill: (typeof allSpecialSkills)[number]) => {
     if (skill.effectType !== "damage" || !skillPreviewMonster) return null;
-    const rawPlayerDamage = getAttackDamage(battleAbilities, battleJobClass);
+    const rawPlayerDamage =
+      equippedAmuletAbility?.id === "azure-dragon-amulet"
+        ? calculateAzureDragonAmuletBaseDamage(
+            battleAbilities.strength,
+            battleAbilities.intelligence,
+            equippedAmuletAbility.effects.azureDragonAmuletDamageStatMultiplier ??
+              1.5
+          )
+        : getAttackDamage(battleAbilities, battleJobClass);
     const basePlayerDamage = battleIsArcher
       ? applyArcherAttackBonus(rawPlayerDamage, battleArcherDodgeFailStacks)
       : rawPlayerDamage;
@@ -4489,6 +4578,8 @@ export default function Home() {
       ),
       activeProfileId,
       globalPermanentStatAchievementIds,
+      sharedRewards: sharedRewardVault.rewards,
+      sharedRewardRedemptions: sharedRewardVault.redemptions,
       boardSize,
       discoveredEquipmentNames: permanentlyDiscoveredEquipmentNames,
       notificationSettings,
@@ -4570,6 +4661,12 @@ export default function Home() {
           setProfiles(importedProfiles);
           setActiveProfileId(nextActiveProfileId);
           setState(nextActiveProfile.state);
+          setSharedRewardVault(
+            normalizeSharedRewardVault({
+              rewards: archive.sharedRewards,
+              redemptions: archive.sharedRewardRedemptions,
+            })
+          );
           setBoardSize(archive.boardSize);
           setPermanentlyDiscoveredEquipmentNames(
             parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
@@ -4648,6 +4745,7 @@ export default function Home() {
     permanentlyDiscoveredEquipmentNames,
     persistenceReady,
     profiles,
+    sharedRewardVault,
     state,
   ]);
 
@@ -4671,6 +4769,44 @@ export default function Home() {
     if (activeProfileId)
       window.localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
   }, [profiles, activeProfileId, persistenceReady]);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    window.localStorage.setItem(
+      SHARED_REWARD_VAULT_STORAGE_KEY,
+      JSON.stringify(sharedRewardVault)
+    );
+  }, [persistenceReady, sharedRewardVault]);
+
+  useEffect(() => {
+    if (!persistenceReady) return;
+    const rewards = sharedRewardVault.rewards as Reward[];
+    const rewardRedemptions = sharedRewardVault.redemptions as RewardRedemption[];
+    setState(previous =>
+      JSON.stringify(previous.rewards) === JSON.stringify(rewards) &&
+      JSON.stringify(previous.rewardRedemptions) === JSON.stringify(rewardRedemptions)
+        ? previous
+        : { ...previous, rewards, rewardRedemptions }
+    );
+    setProfiles(previous => {
+      let changed = false;
+      const next = previous.map(profile => {
+        if (
+          JSON.stringify(profile.state.rewards) === JSON.stringify(rewards) &&
+          JSON.stringify(profile.state.rewardRedemptions) ===
+            JSON.stringify(rewardRedemptions)
+        ) {
+          return profile;
+        }
+        changed = true;
+        return {
+          ...profile,
+          state: { ...profile.state, rewards, rewardRedemptions },
+        };
+      });
+      return changed ? next : previous;
+    });
+  }, [persistenceReady, sharedRewardVault]);
 
   useEffect(() => {
     if (!persistenceReady) return;
@@ -4785,6 +4921,19 @@ export default function Home() {
     window.addEventListener("storage", syncStoredProfiles);
     return () => window.removeEventListener("storage", syncStoredProfiles);
   }, [activeProfileId]);
+
+  useEffect(() => {
+    const syncSharedRewardVault = (event: StorageEvent) => {
+      if (event.key !== SHARED_REWARD_VAULT_STORAGE_KEY || !event.newValue) return;
+      try {
+        setSharedRewardVault(normalizeSharedRewardVault(JSON.parse(event.newValue)));
+      } catch {
+        // Ignore malformed updates from another tab.
+      }
+    };
+    window.addEventListener("storage", syncSharedRewardVault);
+    return () => window.removeEventListener("storage", syncSharedRewardVault);
+  }, []);
 
   useEffect(() => {
     const syncGlobalAchievementBonuses = (event: StorageEvent) => {
@@ -5691,6 +5840,24 @@ export default function Home() {
       soulMemory,
       state.currentHealth
     );
+    const azureDragonSetStatBonusPercent = resolveAzureDragonSetAbilityBonusPercent(
+      !isSoulTrialMonster && azureDragonTwoPieceActive,
+      !isSoulTrialMonster && azureDragonFourPieceActive,
+      !isSoulTrialMonster && azureDragonFourPieceActive
+        ? Array.from({ length: 4 }, () =>
+            Array.from({ length: 3 }, () => Math.random())
+          )
+        : []
+    );
+    const azureDragonHealthMultiplier =
+      1 + azureDragonSetStatBonusPercent.health / 100;
+    const battleMaximumHealth = Math.floor(
+      combatant.abilities.health * azureDragonHealthMultiplier
+    );
+    const battleStartingHealth = Math.min(
+      battleMaximumHealth,
+      Math.floor(combatant.currentHealth * azureDragonHealthMultiplier)
+    );
     setBattle({
       monsterId: monster.id,
       monsterSnapshot: monster,
@@ -5698,12 +5865,19 @@ export default function Home() {
       archerDodgeFailStacks: 0,
       groupMembers,
       targetMonsterMemberId: groupMembers?.[0]?.id,
-      playerHealth: combatant.currentHealth,
+      playerHealth: battleStartingHealth,
       monsterHealth: groupMembers
         ? groupMembers.reduce((total, member) => total + member.maxHealth, 0)
         : monster.health,
       turn: 1,
-      logs: [`你與${monster.name}遭遇了！選擇「進行回合」開始攻擊。`],
+      logs: [
+        `你與${monster.name}遭遇了！選擇「進行回合」開始攻擊。`,
+        ...(!isSoulTrialMonster && azureDragonTwoPieceActive
+          ? [
+              `【蒼龍天命】${azureDragonFourPieceActive ? "原初聖龍" : "龍脊加護"}：生命 +${azureDragonSetStatBonusPercent.health}%、力量 +${azureDragonSetStatBonusPercent.strength}%、防禦 +${azureDragonSetStatBonusPercent.defense}%、智力 +${azureDragonSetStatBonusPercent.intelligence}%，持續至戰鬥結束。`,
+            ]
+          : []),
+      ],
       damageDealt: 0,
       damageTaken: 0,
       criticalHits: 0,
@@ -5741,6 +5915,7 @@ export default function Home() {
       azureDragonShield: 0,
       azureDragonShieldTurnsRemaining: 0,
       azureDragonShieldLastTriggeredTurn: 0,
+      azureDragonSetAbilityBonusPercent: azureDragonSetStatBonusPercent,
       titanBastionState: {
         helmetShield: 0,
         helmetShieldTurnsRemaining: 0,
@@ -5765,7 +5940,6 @@ export default function Home() {
       mythicHelmetAweTurnsRemaining: 0,
       genesisChestReviveUsed: false,
       genesisChestInvulnerabilityTurnsRemaining: 0,
-      voidChestLastCooldownRefreshAt: 0,
       omniscientChestStacks: 0,
       eternalFortressRockStacks: 0,
       starCreationGlowTurnsRemaining: 0,
@@ -5777,10 +5951,13 @@ export default function Home() {
       deepSeaStarCoreUsed: false,
       dawnArmorStacks: 0,
       shadowmoonAttackBonusPercent: 0,
+      shadowmoonAttackBonusFlat: 0,
       shadowmoonAttackBonusTurns: 0,
       shadowmoonAfterimageTurns: 0,
       shadowmoonStealthUsed: false,
       shadowmoonStealthActive: false,
+      shadowmoonStealthTurnsRemaining: 0,
+      moonStalkerCounterStacks: 0,
       moonStalkerGuaranteedHitsRemaining: 0,
       moonStalkerStaffDamageTurns: 0,
       actionLockTurns: 0,
@@ -5918,7 +6095,7 @@ export default function Home() {
         selectedSkill &&
         !actionLocked &&
         rollPercentChance(
-          helmetAbility.effects.omniscientSkillRefreshChancePercent ?? 35
+          helmetAbility.effects.omniscientSkillRefreshChancePercent ?? 20
         )
     );
     const mythicFrenzyStacks =
@@ -5928,7 +6105,7 @@ export default function Home() {
             Math.floor(
               ((battleAbilities.health - battle.playerHealth) * 100) /
                 battleAbilities.health /
-                (helmetAbility.effects.bloodFrenzyLifeLossStepPercent ?? 10)
+                (helmetAbility.effects.bloodFrenzyLifeLossStepPercent ?? 15)
             )
           )
         : 0;
@@ -5971,10 +6148,7 @@ export default function Home() {
     };
     const titanBastionInvincibleAtStart =
       titanBastionState.setInvincibilityTurnsRemaining > 0;
-    const titanBastionTotalDefense = Math.round(
-      battleAbilities.defense *
-        (leggingsAbility?.id === "titan-bastion-leggings" ? 1.1 : 1)
-    );
+    const titanBastionTotalDefense = battleAbilities.defense;
     const titanBastionStaffCast = Boolean(
       weaponAbility?.id === "titan-bastion-staff" &&
         selectedSkill &&
@@ -6036,11 +6210,12 @@ export default function Home() {
                 : 5,
         }
       : undefined;
-    const arcaneEchoTriggered = Boolean(
-      (weaponAbility?.id === "starlight-staff" ||
-        weaponAbility?.id === "astral-sage-staff") &&
-        selectedSkill?.effectType === "damage" &&
-        weaponPassiveState.arcaneEchoReady
+    const arcaneEchoTriggered = canTriggerArcaneEcho(
+      weaponAbility?.id,
+      Boolean(selectedSkill),
+      selectedSkill?.effectType,
+      weaponPassiveState.arcaneEchoReady,
+      selectedSkill?.healPercentMaxHealth ?? 0
     );
     const arcaneEchoThreshold =
       weaponAbility?.id === "astral-sage-staff"
@@ -6116,7 +6291,7 @@ export default function Home() {
           : 0) +
         passiveCooldownReduction +
         (astralSageVisionTriggered
-          ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 2)
+          ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1)
           : 0);
       nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered
         ? 0
@@ -6142,12 +6317,17 @@ export default function Home() {
             dodgeRateBonusPercent: selectedSkill.dodgeRateBonusPercent ?? 0,
           }
         : null;
-    const activeBuff = combineBattleBuffs(
-      newActiveBuff ? [...activeBuffLayers, newActiveBuff] : activeBuffLayers
-    );
-    const nextActiveBuffLayers = tickBattleBuffLayers(
-      newActiveBuff ? [...activeBuffLayers, newActiveBuff] : activeBuffLayers
-    );
+    const addedActiveBuffLayers = newActiveBuff
+      ? Array.from({ length: arcaneEchoTriggered ? 2 : 1 }, () => newActiveBuff)
+      : [];
+    const activeBuff = combineBattleBuffs([
+      ...activeBuffLayers,
+      ...addedActiveBuffLayers,
+    ]);
+    const nextActiveBuffLayers = tickBattleBuffLayers([
+      ...activeBuffLayers,
+      ...addedActiveBuffLayers,
+    ]);
     const nextActiveBuff = combineBattleBuffs(nextActiveBuffLayers);
     const monster = activeBattleMonster;
     const targetGroupMember =
@@ -6155,6 +6335,10 @@ export default function Home() {
         member =>
           member.id === battle.targetMonsterMemberId && member.health > 0
       ) ?? battle.groupMembers?.find(member => member.health > 0);
+    const targetMonsterStatuses = getMonsterStatusesForTarget(
+      battle.monsterStatuses ?? [],
+      targetGroupMember?.id
+    );
     const targetMonsterHealth =
       targetGroupMember?.health ?? battle.monsterHealth;
     const targetMonsterMaxHealth =
@@ -6171,7 +6355,7 @@ export default function Home() {
       (targetGroupMember?.magicResistancePercent ??
         monster.magicResistancePercent ??
         0) -
-        (battle.monsterStatuses ?? []).reduce(
+        targetMonsterStatuses.reduce(
           (total, status) =>
             total + (status.magicResistanceReductionPercent ?? 0),
           0
@@ -6208,7 +6392,7 @@ export default function Home() {
     const titanStaffShieldGain = titanBastionStaffCast
       ? Math.floor(
           titanBastionTotalDefense *
-            ((weaponAbility?.effects.titanStaffShieldDefensePercent ?? 150) /
+            ((weaponAbility?.effects.titanStaffShieldDefensePercent ?? 15) /
               100)
         )
       : 0;
@@ -6217,7 +6401,7 @@ export default function Home() {
       battle.playerHealth
     );
     const statusDamageTaken = battleTitanBastionTwoPieceActive
-      ? Math.floor(statusDamageBeforeTitanReduction * 0.75)
+      ? Math.floor(statusDamageBeforeTitanReduction * 0.8)
       : statusDamageBeforeTitanReduction;
     const azureDragonStatusShieldResolution = resolveStarCoreShieldDamage(
       azureDragonShieldAtStart,
@@ -6287,7 +6471,7 @@ export default function Home() {
         !battle.shadowmoonStealthUsed
     );
     const shadowmoonStealthActive = Boolean(
-      battle.shadowmoonStealthActive || shadowmoonStealthTriggered
+      (battle.shadowmoonStealthTurnsRemaining ?? 0) > 0 || shadowmoonStealthTriggered
     );
     const activeHelmetEffects = getActiveEquipmentSpecialEffects(
       helmetAbility,
@@ -6328,16 +6512,16 @@ export default function Home() {
     );
     const targetArmorReductionPercent = Math.min(
       80,
-      (battle.monsterStatuses ?? []).reduce(
+      targetMonsterStatuses.reduce(
         (total, status) => total + (status.armorReductionPercent ?? 0),
         0
       )
     );
-    const targetDefenseBonusPercent = (battle.monsterStatuses ?? []).reduce(
+    const targetDefenseBonusPercent = targetMonsterStatuses.reduce(
       (total, status) => total + (status.defenseBonusPercent ?? 0),
       0
     );
-    const targetIsMoonMarked = (battle.monsterStatuses ?? []).some(
+    const targetIsMoonMarked = targetMonsterStatuses.some(
       status => status.kind === "月蝕印記"
     );
     const targetDefenseAfterDebuff = Math.max(
@@ -6353,13 +6537,13 @@ export default function Home() {
         (1 -
           (helmetAbility?.effects.dawnGuardianDefensePiercePercent ?? 0) / 100)
     );
-    const targetIsDawnMarked = (battle.monsterStatuses ?? []).some(
+    const targetIsDawnMarked = targetMonsterStatuses.some(
       status => status.kind === "太陽印記"
     );
-    const targetIsFrozen = (battle.monsterStatuses ?? []).some(
+    const targetIsFrozen = targetMonsterStatuses.some(
       status => status.kind === "冰凍"
     );
-    const targetIsPetrified = (battle.monsterStatuses ?? []).some(
+    const targetIsPetrified = targetMonsterStatuses.some(
       status => status.kind === "石化"
     );
     const targetIncomingDamageTakenBonusPercent = (
@@ -6427,20 +6611,17 @@ export default function Home() {
         activeWeaponBuffBonuses.critRateBonusPercent +
         hunterCritBonusPercent +
         hunterFangCritRateBonus +
-        (selectedSkill?.effectType === "damage" && battleAstralSageTwoPieceActive
-          ? astralEnergyStacksForAction * 2
-          : 0) +
         (targetIsMoonMarked
-          ? (amuletAbility?.effects.moonStalkerMarkCritRateBonusPercent ?? 15)
+          ? (amuletAbility?.effects.moonStalkerMarkCritRateBonusPercent ?? 10)
           : 0) +
         (weaponAbility?.id === "moon-stalker-bow" &&
         (battle.moonStalkerGuaranteedHitsRemaining ?? 0) > 0
-          ? (weaponAbility.effects.moonStalkerBowCritRateBonusPercent ?? 10)
+          ? (weaponAbility.effects.moonStalkerBowCritRateBonusPercent ?? 5)
           : 0) +
         (leggingsAbility?.id === "azure-dragon-leggings" &&
         leggingsPassiveState.azureDragonNextAttackBonusDamage > 0
           ? (leggingsAbility.effects
-              .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 25)
+              .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10)
           : 0) +
         pendingAttackCritRateBonusPercent +
         pendingSkillCritRateBonusPercent
@@ -6535,12 +6716,20 @@ export default function Home() {
       attackCanCrit &&
       (guaranteedCounterCritical ||
         ((!battleIsMage ||
-          pendingSkillCritRateBonusPercent > 0 ||
-          (selectedSkill?.effectType === "damage" &&
-            battleAstralSageTwoPieceActive &&
-            astralEnergyStacksForAction > 0)) &&
+          (targetIsMoonMarked && amuletAbility?.id === "moon-stalker-amulet") ||
+          pendingSkillCritRateBonusPercent > 0) &&
           Math.random() < effectiveCritRate / 100));
-    const rawPlayerDamage = getAttackDamage(battleAbilities, battleJobClass);
+    const rawPlayerDamage =
+      (amuletAbility?.id === "azure-dragon-amulet"
+        ? calculateAzureDragonAmuletBaseDamage(
+            battleAbilities.strength,
+            battleAbilities.intelligence,
+            amuletAbility.effects.azureDragonAmuletDamageStatMultiplier ?? 1.5
+          )
+        : getAttackDamage(battleAbilities, battleJobClass)) +
+      ((battle.shadowmoonAttackBonusTurns ?? 0) > 0
+        ? (battle.shadowmoonAttackBonusFlat ?? 0)
+        : 0);
     const basePlayerDamage = battleIsArcher
       ? applyArcherAttackBonus(rawPlayerDamage, battleArcherDodgeFailStacks)
       : rawPlayerDamage;
@@ -6578,6 +6767,9 @@ export default function Home() {
       activeHelmetEffects.attackDamageBonusPercent +
       activeChestEffects.attackDamageBonusPercent +
       omniscientChestSkillDamageBonusPercent +
+      (selectedSkill?.effectType === "damage" && battleAstralSageTwoPieceActive
+        ? astralEnergyStacksForAction * 2
+        : 0) +
       counterDamageBonusPercent +
       activeWeaponBuffBonuses.attackDamageBonusPercent +
       (helmetAbility?.id === "moon-stalker-vision" &&
@@ -6589,7 +6781,7 @@ export default function Home() {
         ? (weaponAbility.effects.moonStalkerStaffBonusDamagePercent ?? 30)
         : 0) +
       (shadowmoonStealthActive
-        ? (leggingsAbility?.effects.moonStalkerStealthDamageBonusPercent ?? 50)
+        ? (leggingsAbility?.effects.moonStalkerStealthDamageBonusPercent ?? 30)
         : 0) +
       (helmetAbility?.id === "azure-dragon-helmet" &&
       healthAfterPlayerStatus > battleAbilities.health * 0.6
@@ -6618,20 +6810,20 @@ export default function Home() {
       (damageType === "魔法" && battleAstralSageTwoPieceActive
         ? astralEnergyStacksForAction * 3
         : 0) +
-      (arcaneEchoTriggered
+      (arcaneEchoTriggered && weaponAbility?.id === "starlight-staff"
         ? (weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30)
         : 0) +
       mythicCalibrationStacks *
         (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10) +
-      mythicFrenzyStacks *
-        (helmetAbility?.effects.bloodFrenzyDamagePerStepPercent ?? 5) +
       (omniscientVisionTriggered
-        ? (helmetAbility?.effects.omniscientSkillDamageBonusPercent ?? 30)
+        ? (helmetAbility?.effects.omniscientSkillDamageBonusPercent ?? 15)
         : 0);
     const physicalDamageBonusPercent =
       damageType === "物理"
         ? activeChestEffects.physicalDamageBonusPercent +
-          activeLeggingsEffects.physicalDamageBonusPercent
+          activeLeggingsEffects.physicalDamageBonusPercent +
+          mythicFrenzyStacks *
+            (helmetAbility?.effects.bloodFrenzyDamagePerStepPercent ?? 5)
         : 0;
     const frozenTargetDamageBonusPercent =
       damageType === "魔法" &&
@@ -6644,6 +6836,12 @@ export default function Home() {
       (damageType === "魔法" && (battle.shopElixirIds ?? []).includes("spell-elixir"))
         ? 10
         : 0;
+    const titanBowTriggered = Boolean(
+      weaponAbility?.id === "titan-bastion-bow" &&
+        isDamageAction &&
+        !monsterDodges &&
+        rollPercentChance(weaponAbility.effects.titanBowProcChancePercent ?? 30)
+    );
     const buffedPlayerDamage = Math.round(
       (damageBeforeDefense +
         (damageType === "魔法" && weaponAbility?.id === "astral-sage-sword"
@@ -6652,9 +6850,9 @@ export default function Home() {
               30) /
               100)
           : 0) +
-        (weaponAbility?.id === "titan-bastion-bow"
+        (titanBowTriggered
           ? titanBastionTotalDefense *
-            ((weaponAbility.effects.titanBowDamageBonusDefensePercent ?? 100) /
+            ((weaponAbility?.effects.titanBowDamageBonusDefensePercent ?? 80) /
               100)
           : 0)) *
         getCappedDamageBonusMultiplier([
@@ -6837,7 +7035,6 @@ export default function Home() {
         : 0;
     const azureDragonLeggingsBonusRawDamage =
       isDamageAction &&
-      damageType === "物理" &&
       leggingsAbility?.id === "azure-dragon-leggings"
         ? leggingsPassiveState.azureDragonNextAttackBonusDamage
         : 0;
@@ -6889,26 +7086,15 @@ export default function Home() {
         )
     );
     const moonStalkerDaggerBonusDamage = moonStalkerDaggerDoubleStrikeTriggered
-      ? Math.max(
-          0,
-          Math.round(
-            baseRawDamageDealt *
-              ((weaponAbility?.effects.moonStalkerDaggerBonusDamagePercent ??
-                50) /
-                100)
-          ) +
-            getDefenseReduction(targetDefenseAfterDebuff) -
-            getDefenseReduction(
-              targetDefenseAfterDebuff *
-                (1 -
-                  (weaponAbility?.effects
-                    .moonStalkerDaggerDefensePiercePercent ?? 15) /
-                    100)
-            )
+      ? calculateMoonStalkerDaggerBonusPhysicalDamage(
+          baseRawDamageDealt,
+          weaponAbility?.effects.moonStalkerDaggerBonusDamagePercent ?? 25,
+          targetDefenseAfterDebuff,
+          weaponAbility?.effects.moonStalkerDaggerDefensePiercePercent ?? 10,
+          targetPhysicalResistance
         )
       : 0;
-    const rawDamageWithMoonStalkerBonus =
-      rawDamageDealt + moonStalkerDaggerBonusDamage;
+    const rawDamageWithMoonStalkerBonus = rawDamageDealt;
     const resistancePercent =
       damageType === "魔法"
         ? Math.max(
@@ -6923,9 +7109,9 @@ export default function Home() {
       ? Math.max(
           1,
           Math.round(
-            battleAbilities.strength *
+            baseRawDamageDealt *
               ((weaponAbility?.effects
-                .astralSageSwordBurstDamagePercentStrength ?? 30) /
+                .astralSageSwordBurstDamagePercentStrength ?? 50) /
                 100) *
               (1 -
                 Math.max(
@@ -6946,7 +7132,7 @@ export default function Home() {
             Math.round(
               battleAbilities.intelligence *
                 ((weaponAbility.effects
-                  .astralSageBowBonusDamagePercentIntelligence ?? 120) /
+                  .astralSageBowBonusDamagePercentIntelligence ?? 60) /
                   100) *
                 (1 -
                   Math.max(
@@ -6954,20 +7140,27 @@ export default function Home() {
                     targetMagicResistance -
                       (battleCombatStats.magicPenetrationPercent ?? 0) -
                       (weaponAbility.effects
-                        .astralSageBowMagicResistancePiercePercent ?? 20)
+                        .astralSageBowMagicResistancePiercePercent ?? 10)
                   ) /
                     100)
             )
           )
         : 0;
+    const titanSwordTriggered = Boolean(
+      weaponAbility?.id === "titan-bastion-sword" &&
+        baseRawDamageDealt > 0 &&
+        rollPercentChance(
+          weaponAbility.effects.titanSwordProcChancePercent ?? 50
+        )
+    );
     const titanSwordTrueDamage =
-      weaponAbility?.id === "titan-bastion-sword" && baseRawDamageDealt > 0
+      titanSwordTriggered
         ? Math.max(
             1,
             Math.round(
               titanBastionTotalDefense *
-                ((weaponAbility.effects.titanSwordTrueDamageDefensePercent ??
-                  80) /
+                ((weaponAbility?.effects.titanSwordTrueDamageDefensePercent ??
+                  60) /
                   100) *
                 getCappedDamageBonusMultiplier([
                   battleEquipmentBonuses.combat.damageBonusPercent ?? 0,
@@ -6980,7 +7173,7 @@ export default function Home() {
         criticalHit &&
         baseRawDamageDealt > 0 &&
         rollPercentChance(
-          weaponAbility.effects.stormDaggerProcChancePercent ?? 35
+          weaponAbility.effects.stormDaggerProcChancePercent ?? 30
         )
     );
     const stormDaggerTrueDamage = stormDaggerExtraHitTriggered
@@ -6989,7 +7182,7 @@ export default function Home() {
           Math.round(
             buffedPlayerDamage *
               ((weaponAbility?.effects.stormDaggerTrueDamagePercentAttack ??
-                80) /
+                50) /
                 100)
           )
         )
@@ -7015,6 +7208,7 @@ export default function Home() {
                 rawDamageWithMoonStalkerBonus,
                 resistancePercent
               )) +
+          moonStalkerDaggerBonusDamage +
           astralSageSwordArcaneDamage +
           astralSageBowArcaneDamage +
           titanSwordTrueDamage +
@@ -7027,7 +7221,7 @@ export default function Home() {
         criticalHit &&
         weaponHitLanded &&
         rollPercentChance(
-          weaponAbility.effects.titanSwordStunChanceOnCriticalPercent ?? 30
+          weaponAbility.effects.titanSwordStunChanceOnCriticalPercent ?? 20
         )
     );
     const stormSwordAoeTriggered = Boolean(
@@ -7134,7 +7328,7 @@ export default function Home() {
         selectedSkill &&
         weaponHitLanded &&
         rollPercentChance(
-          weaponAbility.effects.moonStalkerStaffFreezeChancePercent ?? 50
+          weaponAbility.effects.moonStalkerStaffFrostChancePercent ?? 30
         )
     );
     const shadowmoonAttackBonusTurnsAfterAction =
@@ -7143,7 +7337,18 @@ export default function Home() {
           ? (helmetAbility.effects.moonStalkerEffectDurationTurns ?? 3)
           : Math.max(0, (battle.shadowmoonAttackBonusTurns ?? 0) - 1)
         : 0;
-    const shadowmoonAttackBonusAfterAction =
+    const shadowmoonStolenAttackPower = moonStalkerVisionTriggered
+      ? getMoonStalkerStolenAttackPower(
+          targetGroupMember?.damage ?? monster.damage,
+          helmetAbility?.effects.moonStalkerEnemyAttackStealPercent ?? 5
+        )
+      : 0;
+    const shadowmoonAttackBonusFlatAfterAction =
+      helmetAbility?.id === "moon-stalker-vision" &&
+      shadowmoonAttackBonusTurnsAfterAction > 0
+        ? (battle.shadowmoonAttackBonusFlat ?? 0) + shadowmoonStolenAttackPower
+        : 0;
+    const shadowmoonAttackBonusPercentAfterAction =
       helmetAbility?.id === "moon-stalker-vision"
         ? moonStalkerVisionTriggered
           ? (helmetAbility.effects.moonStalkerAttackBonusPercent ?? 10)
@@ -7257,17 +7462,20 @@ export default function Home() {
           weaponAbility?.effects.sunwheelCritRateBonusPercent ?? 10,
       });
     }
-    if (
+    const astralSageLeggingsTriggered = Boolean(
       leggingsAbility?.id === "astral-sage-leggings" &&
-      isDamageAction &&
-      weaponHitLanded
-    ) {
+        isDamageAction &&
+        weaponHitLanded &&
+        rollPercentChance(
+          leggingsAbility.effects.astralSageLeggingsProcChancePercent ?? 40
+        )
+    );
+    if (astralSageLeggingsTriggered) {
       triggeredWeaponTimedBuffs.push({
         id: "astral-sage-leggings",
-        turnsRemaining:
-          leggingsAbility.effects.astralSageLeggingsDotDurationTurns ?? 3,
-        attackDamageBonusPercent:
-          leggingsAbility.effects.astralSageLeggingsAttackBonusPercent ?? 12,
+        turnsRemaining: leggingsAbility?.effects.astralSageLeggingsDotDurationTurns ?? 3,
+        attackDamageBonusPercent: leggingsAbility?.effects.astralSageLeggingsAttackBonusPercent ?? 10,
+        maxStacks: leggingsAbility?.effects.astralSageLeggingsMaxStacks ?? 3,
       });
     }
     const weaponStatusEffects: SkillStatusEffect[] = [];
@@ -7303,28 +7511,25 @@ export default function Home() {
                 100)
           )
         ),
-        magicResistanceReductionPercent:
-          weaponAbility.effects
-            .astralSageDaggerMagicResistanceReductionPercent ?? 15,
+        armorReductionPercent:
+          weaponAbility.effects.astralSageDaggerDefenseReductionPercent ?? 10,
       });
     }
     if (
-      leggingsAbility?.id === "astral-sage-leggings" &&
-      isDamageAction &&
-      weaponHitLanded
+      astralSageLeggingsTriggered
     ) {
       weaponStatusEffects.push({
         kind: "星光殘留",
         element: "奧術",
         chance: 1,
         durationTurns:
-          leggingsAbility.effects.astralSageLeggingsDotDurationTurns ?? 3,
+          leggingsAbility?.effects.astralSageLeggingsDotDurationTurns ?? 3,
         damagePerTurn: Math.max(
           1,
           Math.round(
             battleAbilities.intelligence *
-              ((leggingsAbility.effects
-                .astralSageLeggingsDotDamagePercentIntelligence ?? 60) /
+              ((leggingsAbility?.effects
+                .astralSageLeggingsDotDamagePercentIntelligence ?? 30) /
                 100)
           )
         ),
@@ -7338,8 +7543,8 @@ export default function Home() {
         durationTurns:
           helmetAbility?.effects.moonStalkerEffectDurationTurns ?? 3,
         damagePerTurn: 0,
-        outgoingDamageReductionPercent:
-          helmetAbility?.effects.moonStalkerEnemyAttackStealPercent ?? 10,
+        targetMonsterMemberId: targetGroupMember?.id,
+        attackPowerReductionFlat: shadowmoonStolenAttackPower,
       });
     }
     if (moonStalkerMarkTriggered) {
@@ -7349,6 +7554,7 @@ export default function Home() {
         chance: 1,
         durationTurns: 9999,
         damagePerTurn: 0,
+        targetMonsterMemberId: targetGroupMember?.id,
       });
     }
     if (moonStalkerBowTriggered) {
@@ -7356,7 +7562,8 @@ export default function Home() {
         kind: "致盲",
         element: "自然",
         chance: 1,
-        durationTurns: 2,
+        durationTurns:
+          weaponAbility?.effects.moonStalkerBowBlindDurationTurns ?? 1,
         damagePerTurn: 0,
         accuracyReductionPercent:
           weaponAbility?.effects.moonStalkerBowBlindAccuracyReductionPercent ??
@@ -7365,12 +7572,13 @@ export default function Home() {
     }
     if (moonStalkerStaffFreezeTriggered) {
       weaponStatusEffects.push({
-        kind: "霜月遲緩",
+        kind: "結霜",
         element: "冰霜",
         chance: 1,
         durationTurns:
-          weaponAbility?.effects.moonStalkerStaffFreezeDurationTurns ?? 2,
+          weaponAbility?.effects.moonStalkerStaffFrostDurationTurns ?? 2,
         damagePerTurn: 0,
+        targetMonsterMemberId: targetGroupMember?.id,
         outgoingDamageReductionPercent:
           weaponAbility?.effects.moonStalkerStaffEnemyDamageReductionPercent ??
           20,
@@ -7584,15 +7792,15 @@ export default function Home() {
         damagePerTurn: 0,
       });
     }
-    if (weaponAbility?.id === "titan-bastion-bow" && weaponHitLanded) {
+    if (titanBowTriggered && weaponHitLanded) {
       weaponStatusEffects.push({
         kind: "虛弱",
         element: "雷電",
         chance: 1,
-        durationTurns: weaponAbility.effects.titanBowEffectDurationTurns ?? 2,
+        durationTurns: weaponAbility?.effects.titanBowEffectDurationTurns ?? 2,
         damagePerTurn: 0,
         outgoingDamageReductionPercent:
-          weaponAbility.effects.titanBowEnemyDamageReductionPercent ?? 12,
+          weaponAbility?.effects.titanBowEnemyDamageReductionPercent ?? 12,
       });
     }
     if (stormBowTrueAoeTriggered) {
@@ -7605,12 +7813,14 @@ export default function Home() {
         critDamageTakenBonusPercent: 20,
       });
     }
-    const arcaneSkillCastThisTurn = Boolean(
-      (weaponAbility?.id === "starlight-staff" ||
-        weaponAbility?.id === "astral-sage-staff") &&
-        selectedSkill &&
-        !actionLocked
-    );
+    const arcaneSkillCastThisTurn =
+      !actionLocked &&
+      isArcaneEchoEligibleSkill(
+        weaponAbility?.id,
+        Boolean(selectedSkill),
+        selectedSkill?.effectType,
+        selectedSkill?.healPercentMaxHealth ?? 0
+      );
     const arcaneNextCastCount =
       weaponPassiveState.arcaneSkillCastsSinceEcho +
       (arcaneSkillCastThisTurn && !arcaneEchoTriggered ? 1 : 0);
@@ -7758,7 +7968,7 @@ export default function Home() {
         ? "魔法"
         : "物理";
     const weaponAreaRawDamage = astralMeteorTriggered
-      ? Math.round(battleAbilities.intelligence * 3)
+      ? Math.round(battleAbilities.intelligence)
       : dawnWardenSwordTriggered
         ? Math.round(
             basePlayerDamage *
@@ -7782,7 +7992,7 @@ export default function Home() {
               ? Math.round(
                   battleAbilities.strength *
                     ((weaponAbility?.effects
-                      .stormSwordAoeDamagePercentStrength ?? 80) /
+                      .stormSwordAoeDamagePercentStrength ?? 60) /
                       100)
                 )
               : stormStaffChainTriggered
@@ -7871,7 +8081,7 @@ export default function Home() {
       ? Math.round(
           (titanBastionTotalDefense + battleAbilities.intelligence) *
             ((weaponAbility?.effects
-              .titanStaffAoeDamagePercentDefenseAndIntelligence ?? 50) /
+              .titanStaffAoeDamagePercentDefenseAndIntelligence ?? 25) /
               100)
         )
       : 0;
@@ -7959,7 +8169,7 @@ export default function Home() {
         Math.round(
           battleAbilities.intelligence *
             ((weaponAbility?.effects
-              .stormStaffSingleTargetExplosionPercentIntelligence ?? 100) /
+              .stormStaffSingleTargetExplosionPercentIntelligence ?? 60) /
               100) *
             (1 - resistance / 100)
         )
@@ -8118,8 +8328,10 @@ export default function Home() {
     const helmetLifestealPercent =
       activeHelmetEffects.lifestealPercent +
       (battleActiveLegendarySetBonuses.asura ? 20 : 0) +
-      mythicFrenzyStacks *
-        (helmetAbility?.effects.bloodFrenzyLifestealPerStepPercent ?? 6) +
+      (damageType === "物理"
+        ? mythicFrenzyStacks *
+          (helmetAbility?.effects.bloodFrenzyLifestealPerStepPercent ?? 5)
+        : 0) +
       (actualDamageDealt > 0 ? pendingAttackLifestealPercent : 0);
     const helmetLifestealHealing =
       actualDamageDealt > 0
@@ -8127,7 +8339,7 @@ export default function Home() {
         : 0;
     const lifestealHealing = helmetLifestealHealing;
     const slayingArmorHealing = chestAbility?.id === "slaying-armor-chest" && actualDamageDealt > 0
-      ? Math.floor(actualDamageDealt * ((chestAbility.effects.slayingArmorLifestealPercent ?? 10) / 100))
+      ? Math.floor(actualDamageDealt * ((chestAbility.effects.slayingArmorLifestealPercent ?? 5) / 100))
       : 0;
     const starCreationHealing = starCreationDamageApplied > 0
       ? Math.floor(starCreationDamageApplied * ((chestAbility?.effects.starCreationHealingPercent ?? 5) / 100))
@@ -8160,12 +8372,19 @@ export default function Home() {
         ? Math.floor(
             battleAbilities.health *
               ((leggingsAbility.effects.titanLeggingsHealMaxHealthPercent ??
-                5) /
+                3) /
                 100)
           )
         : 0;
     const mountainSetHealing = battleActiveLegendarySetBonuses.mountain
-      ? Math.max(1, Math.floor(battleAbilities.health * 0.02))
+      ? Math.max(
+          1,
+          Math.floor(
+            (battleAbilities.health *
+              MOUNTAIN_SET_BONUS.healingPercentMaxHealth) /
+              100
+          )
+        )
       : 0;
     const leviathanLowHealth = Boolean(
       amuletAbility?.id === "leviathan-heart" &&
@@ -8193,7 +8412,7 @@ export default function Home() {
       amuletAbility?.id === "azure-dragon-amulet" &&
         (Boolean(selectedSkill) || criticalHit) &&
         rollPercentChance(
-          amuletAbility.effects.azureDragonAmuletHealChancePercent ?? 35
+          amuletAbility.effects.azureDragonAmuletHealChancePercent ?? 25
         )
     );
     const azureDragonAmuletHealing = azureDragonAmuletTriggered
@@ -8283,7 +8502,7 @@ export default function Home() {
         ? `【${chestAbility?.name}】真理開悟：技能同回合施放兩次`
         : "",
       astralSageVisionTriggered
-        ? `【${helmetAbility?.name}】星辰啟示：技能冷卻 -${helmetAbility?.effects.astralSageCooldownReductionTurns ?? 2} 回合，下一擊傷害 +${helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 15}%`
+        ? `【${helmetAbility?.name}】星辰啟示：技能冷卻 -${helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1} 回合，下一擊傷害 +${helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 10}%`
         : "",
       guaranteedCounterCritical && actualDamageDealt > 0
         ? `【${chestAbility?.name}】深淵反擊：必定暴擊，傷害 +${counterDamageBonusPercent}%`
@@ -8302,7 +8521,7 @@ export default function Home() {
         ? `【${helmetAbility?.name}】技能冷卻額外減少 ${helmetAbility?.effects.cooldownReductionOnSkill} 回合`
         : "",
       selectedSkill && battleAstralSageTwoPieceActive
-        ? `【星界賢者·傳說】星能 ${astralEnergyResolution.nextEnergyStacks}/4${astralMeteorTriggered ? `；星辰隕落造成 ${weaponAreaDamageApplied} 點範圍奧術傷害` : ""}`
+        ? `【星界賢者】星能 ${astralEnergyResolution.nextEnergyStacks}/5${astralMeteorTriggered ? `；星辰隕落造成 ${weaponAreaDamageApplied} 點範圍奧術傷害` : ""}`
         : "",
       dawnProcTriggered
         ? `【${weaponAbility?.name}】額外造成 ${dawnBonusDamage} 點曙光傷害`
@@ -8339,7 +8558,9 @@ export default function Home() {
         ? `【${weaponAbility?.name}】彈跳雷擊造成 ${weaponAreaDamageApplied} 點傷害`
         : "",
       arcaneEchoTriggered
-        ? `【${weaponAbility?.name}】星語共鳴：本次技能傷害 +${weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30}%，不進入冷卻`
+        ? weaponAbility?.id === "astral-sage-staff"
+          ? `【${weaponAbility.name}】奧術共鳴：${selectedSkill?.name}（傷害或治療技能）連續施放兩次，不進入冷卻`
+          : `【${weaponAbility?.name}】星語共鳴：本次技能傷害 +${weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30}%，不進入冷卻`
         : "",
       moonstringArrowShot
         ? `【${weaponAbility?.name}】月華穿透：無視防禦 ${weaponAbility?.effects.moonstringDefensePiercePercent ?? 25}%，敵人下次攻擊命中率降低`
@@ -8350,13 +8571,13 @@ export default function Home() {
       astralSkillResolution.triggered
         ? `【${leggingsAbility?.name}】恢復 ${leggingsSkillHealing} 生命，下一次傷害技能暴擊率 +${astralSkillResolution.nextSkillCritRateBonusPercent}%`
         : "",
-      leggingsAbility?.id === "astral-sage-leggings" && weaponHitLanded
-        ? `【${leggingsAbility.name}】星軌步履留下星光殘留：下次攻擊 +${leggingsAbility.effects.astralSageLeggingsAttackBonusPercent ?? 12}%，奧術持續傷害已施加`
+      astralSageLeggingsTriggered
+        ? `【${leggingsAbility?.name}】星軌步履留下星光殘留：攻擊 +${leggingsAbility?.effects.astralSageLeggingsAttackBonusPercent ?? 10}%（最多 ${leggingsAbility?.effects.astralSageLeggingsMaxStacks ?? 3} 層），奧術持續傷害已施加`
         : "",
       weaponAbility?.id === "astral-sage-dagger" &&
       criticalHit &&
       weaponHitLanded
-        ? `【${weaponAbility.name}】星毒已施加：每回合造成目標最大生命 5% 傷害，魔法抗性 -15%`
+        ? `【${weaponAbility.name}】星毒已施加：每回合造成目標最大生命 5% 傷害，防禦 -10%`
         : "",
       leggingsAbility?.id === "asura-leggings" && criticalHit && weaponHitLanded
         ? `【${leggingsAbility.name}】阿修羅戰意堆疊 ${leggingsPassiveStateAfterPlayerAction.asuraCritStackTurns.length}/3，物理傷害 +${leggingsPassiveStateAfterPlayerAction.asuraCritStackTurns.length * (leggingsAbility.effects.asuraPhysicalDamageBonusPerCritPercent ?? 10)}%`
@@ -8524,13 +8745,19 @@ export default function Home() {
         astralEnergyStacks: astralEnergyResolution.nextEnergyStacks,
         deepSeaStarCoreUsed: Boolean(battle.deepSeaStarCoreUsed),
         dawnArmorStacks: dawnArmorStacksAtStart,
-        shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+        shadowmoonAttackBonusPercent: shadowmoonAttackBonusPercentAfterAction,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusFlatAfterAction,
         shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
         shadowmoonAfterimageTurns: battle.shadowmoonAfterimageTurns ?? 0,
         shadowmoonStealthUsed: Boolean(
           battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
         ),
         shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
         moonStalkerGuaranteedHitsRemaining:
           moonStalkerGuaranteedHitsAfterAction,
         moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -8546,7 +8773,10 @@ export default function Home() {
         monsterSkillCooldown: battle.monsterSkillCooldown,
         activeBuff: nextActiveBuff,
         activeBuffs: nextActiveBuffLayers,
-        actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+        actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
         turn: battle.turn + 1,
         logs: [
           ...logs,
@@ -8717,13 +8947,20 @@ export default function Home() {
         : Math.random() < effectivePlayerDodgeRate / 100;
     const playerEvadedBeforeLethalCheck =
       playerDodges || galeSetEvasionTriggered;
-    const voidPhaseRefreshAt = Date.now();
-    const voidPhaseRefreshTriggered = Boolean(
-      chestAbility?.id === "void-phase-chest" && playerEvadedBeforeLethalCheck &&
-      voidPhaseRefreshAt - (battle.voidChestLastCooldownRefreshAt ?? 0) >= (chestAbility.effects.voidArmorCooldownRefreshIntervalMs ?? 2000)
+    const voidPhaseCooldownReductionTriggered = Boolean(
+      chestAbility?.id === "void-phase-chest" &&
+        playerEvadedBeforeLethalCheck &&
+        canTriggerVoidPhaseCooldownReduction(
+          battle.turn,
+          battle.voidChestLastCooldownReductionTurn,
+          chestAbility.effects.voidArmorCooldownReductionCooldownTurns ?? 3
+        )
     );
-    if (voidPhaseRefreshTriggered) {
-      for (const skill of activeCombatSkills) nextSkillCooldowns[skill.id] = 0;
+    if (voidPhaseCooldownReductionTriggered) {
+      Object.assign(
+        nextSkillCooldowns,
+        reduceSkillCooldownsByTurns(nextSkillCooldowns, 1)
+      );
     }
     const monsterCritical =
       !statusTick.frozen &&
@@ -8740,13 +8977,23 @@ export default function Home() {
       ? (helmetAbility?.effects.titanAweDurationTurns ?? 3)
       : Math.max(0, (battle.mythicHelmetAweTurnsRemaining ?? 0) - 1);
     const groupDamage = battle.groupMembers
-      ? getLivingMonsterGroupMembers(battle.groupMembers).reduce(
-          (total, member) =>
-            total +
-            (member.damage ?? Math.max(1, Math.round(monster.damage / 2))),
-          0
-        )
-      : monster.damage;
+      ? getLivingMonsterGroupMembers(battle.groupMembers).reduce((total, member) => {
+          const attack = member.damage ?? Math.max(1, Math.round(monster.damage / 2));
+          const memberStatuses = getMonsterStatusesForTarget(statusesBeforeTick, member.id);
+          const attackReductionFlat = memberStatuses.reduce(
+            (sum, status) => sum + (status.attackPowerReductionFlat ?? 0),
+            0
+          );
+          const outgoingReductionPercent = Math.min(80, memberStatuses.reduce(
+            (sum, status) => sum + (status.outgoingDamageReductionPercent ?? 0),
+            0
+          ));
+          return total + Math.max(1, Math.round(
+            Math.max(1, attack - attackReductionFlat) *
+              (1 - outgoingReductionPercent / 100)
+          ));
+        }, 0)
+      : getEffectiveMonsterAttackPower(monster.damage, statusesBeforeTick, targetGroupMember?.id);
     const incomingBaseDamage =
       statusTick.frozen ||
       monsterStunned ||
@@ -8769,7 +9016,7 @@ export default function Home() {
               ? (helmetAbility.effects
                   .azureDragonDefenseBonusAbove60HealthPercent ?? 10)
               : 0) +
-            (leggingsAbility?.id === "titan-bastion-leggings" ? 10 : 0) +
+            (leggingsAbility?.effects.titanLeggingsDefenseBonusPercent ?? 0) +
             mythicCalibrationStacks *
               (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10)) /
             100)
@@ -8782,14 +9029,16 @@ export default function Home() {
             incomingBaseDamage - getDefenseReduction(effectivePlayerDefense)
           );
     const fortressReductionPercent = chestAbility?.id === "eternal-fortress-chest"
-      ? eternalFortressRockStacksForTurn * (chestAbility.effects.eternalFortressDamageReductionPercentPerStack ?? 3) +
-        (eternalFortressRockStacksForTurn >= (chestAbility.effects.eternalFortressMaxStacks ?? 10) ? (chestAbility.effects.eternalFortressMaxStackDamageReductionPercent ?? 20) : 0)
+      ? eternalFortressRockStacksForTurn * (chestAbility.effects.eternalFortressDamageReductionPercentPerStack ?? 2) +
+        (eternalFortressRockStacksForTurn >= (chestAbility.effects.eternalFortressMaxStacks ?? 10) ? (chestAbility.effects.eternalFortressMaxStackDamageReductionPercent ?? 10) : 0)
       : 0;
     const equipmentResistancePercent = monsterUsesSkill
       ? activeHelmetEffects.magicResistancePercent + fortressReductionPercent +
         activeChestEffects.magicResistancePercent +
         activeLeggingsEffects.magicResistancePercent +
-        (battleActiveLegendarySetBonuses.mountain ? 50 : 0) +
+        (battleActiveLegendarySetBonuses.mountain
+          ? MOUNTAIN_SET_BONUS.resistancePercent
+          : 0) +
         (leviathanLowHealth
           ? (amuletAbility?.effects.leviathanLowHealthResistancePercent ?? 20)
           : 0)
@@ -8797,7 +9046,9 @@ export default function Home() {
         fortressReductionPercent +
         activeChestEffects.physicalResistancePercent +
         activeLeggingsEffects.physicalResistancePercent +
-        (battleActiveLegendarySetBonuses.mountain ? 50 : 0) +
+        (battleActiveLegendarySetBonuses.mountain
+          ? MOUNTAIN_SET_BONUS.resistancePercent
+          : 0) +
         (leviathanLowHealth
           ? (amuletAbility?.effects.leviathanLowHealthResistancePercent ?? 20)
           : 0);
@@ -8811,10 +9062,12 @@ export default function Home() {
     );
     const targetOutgoingDamageReductionPercent = Math.min(
       80,
-      statusesBeforeTick.reduce(
-        (total, status) => total + (status.outgoingDamageReductionPercent ?? 0),
-        0
-      ) +
+      (battle.groupMembers
+        ? 0
+        : targetMonsterStatuses.reduce(
+            (total, status) => total + (status.outgoingDamageReductionPercent ?? 0),
+            0
+          )) +
         (azureDragonChestTriggered
           ? (chestAbility?.effects.azureDragonEnemyDamageReductionPercent ?? 15)
           : 0)
@@ -8837,7 +9090,7 @@ export default function Home() {
       activeBuff?.damageReductionPercent ?? 0,
       (battle.shopElixirIds ?? []).includes("guard-elixir") ? 10 : 0,
       equipmentResistancePercent,
-      battleTitanBastionTwoPieceActive ? 25 : 0,
+      battleTitanBastionTwoPieceActive ? 20 : 0,
       dawnArmorStacksAtStart *
         (chestAbility?.effects.dawnArmorDamageReductionPercentPerStack ?? 0),
       activeHelmetEffects.enemyDamageReductionPercent,
@@ -8851,7 +9104,9 @@ export default function Home() {
         : 0,
       stormChestSingleTargetDamageReductionPercent,
       ironGuardDamageReductionPercent,
-      battleActiveLegendarySetBonuses.mountain ? 35 : 0,
+      battleActiveLegendarySetBonuses.mountain
+        ? MOUNTAIN_SET_BONUS.damageReductionPercent
+        : 0,
     ]);
     const baseDamageReductionMultiplier =
       1 - incomingDamageReductionPercent / 100;
@@ -8859,7 +9114,7 @@ export default function Home() {
       getCappedDamageReductionMultiplier([
         incomingDamageReductionPercent,
         helmetAbility?.id === "titan-awe"
-          ? (helmetAbility.effects.titanAweCritDamageReductionPercent ?? 80)
+          ? (helmetAbility.effects.titanAweCritDamageReductionPercent ?? 50)
           : 0,
       ]);
     const buffReducedDamage =
@@ -8871,7 +9126,10 @@ export default function Home() {
               reducedDamage *
                 baseDamageReductionMultiplier *
                 (battleActiveLegendarySetBonuses.asura ? 1.2 : 1) *
-                ((battle.shadowmoonAfterimageTurns ?? 0) > 0 ? 0.7 : 1) *
+                ((battle.shadowmoonAfterimageTurns ?? 0) > 0
+                  ? 1 -
+                    (chestAbility?.effects.moonStalkerAfterimageDamageReductionPercent ?? 20) / 100
+                  : 1) *
                 (shadowmoonStealthActive
                   ? 1 +
                     (leggingsAbility?.effects
@@ -9023,17 +9281,18 @@ export default function Home() {
       : Math.max(0, titanBastionState.helmetShieldTurnsRemaining - 1);
     const titanHelmetShieldAfterTurn =
       titanHelmetShieldTurnsRemainingAfterTurn > 0
-        ? (shadowmoonEvasion.triggered
-            ? titanHelmetShieldAfterStatus
-            : titanHelmetIncomingShieldResolution.shieldRemaining) +
-          (titanHelmetShieldTriggered
-            ? Math.floor(
-                incomingDamageTaken *
-                  ((helmetAbility?.effects.titanHelmetShieldFromDamagePercent ??
-                    12) /
-                    100)
-              )
-            : 0)
+        ? resolveNonStackingShield(
+            shadowmoonEvasion.triggered
+              ? titanHelmetShieldAfterStatus
+              : titanHelmetIncomingShieldResolution.shieldRemaining,
+            Math.floor(
+              incomingDamageTaken *
+                ((helmetAbility?.effects.titanHelmetShieldFromDamagePercent ??
+                  5) /
+                  100)
+            ),
+            titanHelmetShieldTriggered
+          )
         : 0;
     const titanGuardianHitCountAfterHit =
       incomingDamageTaken > 0
@@ -9066,7 +9325,7 @@ export default function Home() {
             ? Math.floor(
                 titanBastionTotalDefense *
                   ((chestAbility?.effects.titanChestShieldDefenseMultiplier ??
-                    300) /
+                    100) /
                     100)
               )
             : 0)
@@ -9089,7 +9348,7 @@ export default function Home() {
       : Math.max(0, titanBastionState.staffFieldTurnsRemaining - 1);
     const titanSetInvincibilityTurnsRemainingAfterTurn =
       titanSetLethalProtectionTriggered
-        ? 2
+        ? 1
         : titanBastionInvincibleAtStart
           ? Math.max(0, titanBastionState.setInvincibilityTurnsRemaining - 1)
           : 0;
@@ -9118,7 +9377,7 @@ export default function Home() {
         ? Math.floor(
             damageTaken *
               ((chestAbility.effects.astralSageChestShieldConversionPercent ??
-                15) /
+                5) /
                 100)
           )
         : 0);
@@ -9176,33 +9435,28 @@ export default function Home() {
     const azureDragonLeggingsEvasionTriggered = Boolean(
       leggingsAbility?.id === "azure-dragon-leggings" && playerEvaded
     );
-    const moonStalkerCounterTriggered = Boolean(
-      weaponAbility?.id === "moon-stalker-sword" && playerEvaded
+    const moonStalkerCounterTriggered = rollMoonStalkerCounter(
+      weaponAbility?.id === "moon-stalker-sword" && playerEvaded,
+      weaponAbility?.effects.moonStalkerSwordCounterChancePercent ?? 50
     );
     const moonStalkerCounterDamage = moonStalkerCounterTriggered
-      ? Math.max(
-          1,
-          Math.round(
-            Math.max(
-              1,
-              Math.round(
-                battleAbilities.strength *
-                  ((weaponAbility?.effects
-                    .moonStalkerSwordCounterDamagePercentStrength ?? 120) /
-                    100)
-              ) - getDefenseReduction(targetDefenseAfterDebuff)
-            ) *
-              (1 - targetPhysicalResistance / 100)
-          )
+      ? calculateMoonStalkerCounterDamage(
+          battleAbilities.strength,
+          weaponAbility?.effects.moonStalkerSwordCounterDamagePercentStrength ?? 60,
+          targetDefenseAfterDebuff,
+          targetPhysicalResistance,
+          battle.moonStalkerCounterStacks ?? 0,
+          weaponAbility?.effects
+            .moonStalkerSwordCounterDamageBonusPerSuccessPercent ?? 5
         )
       : 0;
     const shadowmoonAfterimageTurnsAfterTurn =
       chestAbility?.id === "moon-stalker-chest"
         ? playerEvaded
           ? (chestAbility.effects.moonStalkerEffectDurationTurns ?? 1)
-          : statusTick.frozen
-            ? Math.max(0, (battle.shadowmoonAfterimageTurns ?? 0) - 1)
-            : 0
+          : incomingDamageTaken > 0
+            ? 0
+            : (battle.shadowmoonAfterimageTurns ?? 0)
         : 0;
     const shadowmoonDodgeHealing =
       chestAbility?.id === "moon-stalker-chest" && playerEvaded
@@ -9224,14 +9478,6 @@ export default function Home() {
             dawnArmorStacksAtStart + (damageTaken > 0 ? 1 : 0)
           )
         : 0;
-    const targetHealingReceivedReductionPercent = Math.min(
-      100,
-      statusesBeforeTick.reduce(
-        (total, status) =>
-          total + (status.healingReceivedReductionPercent ?? 0),
-        0
-      )
-    );
     const groupMembersAfterDawnReflection = nextGroupMembers
       ? applyMonsterGroupDamage(
           nextGroupMembers,
@@ -9243,6 +9489,17 @@ export default function Home() {
       : undefined;
     const lifestealMonster = groupMembersAfterDawnReflection?.find(
       member => member.health > 0
+    );
+    const targetHealingReceivedReductionPercent = Math.min(
+      100,
+      getMonsterStatusesForTarget(
+        statusesBeforeTick,
+        lifestealMonster?.id ?? targetGroupMember?.id
+      ).reduce(
+        (total, status) =>
+          total + (status.healingReceivedReductionPercent ?? 0),
+        0
+      )
     );
     const monsterLifestealPercent =
       lifestealMonster?.lifestealPercent ??
@@ -9290,7 +9547,7 @@ export default function Home() {
           )
         );
     const nextPlayerStatuses =
-      leggingsAbility?.id === "titan-bastion-leggings"
+      leggingsAbility?.effects.titanLeggingsImmuneToNegativeStatuses
         ? []
         : applyBattleStatusEffects(
             playerStatusTick.statuses,
@@ -9358,10 +9615,10 @@ export default function Home() {
             (battleAbilities.strength + battleAbilities.intelligence) *
               ((leggingsAbility?.effects
                 .azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence ??
-                50) /
+                30) /
                 100)
           )
-        : isDamageAction && damageType === "物理"
+        : isDamageAction
           ? 0
           : leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage,
     };
@@ -9449,7 +9706,7 @@ export default function Home() {
         : 0) +
       (battleMoonStalkerTwoPieceActive && playerEvaded ? 10 : 0) +
       (helmetAbility?.id === "void-gaze" && playerEvaded
-        ? (helmetAbility.effects.voidGazeDefensePiercePercent ?? 25)
+        ? (helmetAbility.effects.voidGazeDefensePiercePercent ?? 15)
         : 0);
     const nextAttackDamageBonusPercent =
       nextDodgeCounterState.damageBonusPercent +
@@ -9458,7 +9715,7 @@ export default function Home() {
         : 0) +
       (galeSetEvasionTriggered ? 50 : 0) +
       (astralSageVisionTriggered
-        ? (helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 15)
+        ? (helmetAbility?.effects.astralSageNextAttackDamageBonusPercent ?? 10)
         : 0) +
       (battleMoonStalkerTwoPieceActive && playerEvaded ? 15 : 0);
     const nextWeaponTimedBuffs = weaponTimedBuffsAfterPlayerAction;
@@ -9528,15 +9785,8 @@ export default function Home() {
               chance: 1,
               durationTurns:
                 weaponAbility?.effects.moonStalkerEffectDurationTurns ?? 3,
-              damagePerTurn: Math.max(
-                1,
-                Math.floor(
-                  moonStalkerCounterDamage *
-                    ((weaponAbility?.effects
-                      .moonStalkerSwordBleedPercentCounterDamage ?? 10) /
-                      100)
-                )
-              ),
+              damagePerTurn: 0,
+              targetMonsterMemberId: targetGroupMember?.id,
               healingReceivedReductionPercent:
                 weaponAbility?.effects
                   .moonStalkerSwordHealingReductionPercent ?? 50,
@@ -9653,6 +9903,18 @@ export default function Home() {
       Boolean(battle.lethalProtectionUsed)
     );
     const lethalProtectionTriggered = lethalProtection.triggered;
+    const stormPhoenixLethalProtectionTriggered = Boolean(
+      lethalProtectionTriggered && helmetAbility?.id === "storm-sword-soul-helmet"
+    );
+    const stormPhoenixHealing = stormPhoenixLethalProtectionTriggered
+      ? Math.floor(
+          battleAbilities.health *
+            ((helmetAbility?.effects.stormHelmetHealPercent ?? 20) / 100)
+        )
+      : 0;
+    const stormPhoenixCritsAfterTurn = stormPhoenixLethalProtectionTriggered
+      ? (helmetAbility?.effects.stormHelmetGuaranteedCritAttacks ?? 3)
+      : stormPhoenixCritsAfterPlayerAction;
     const genesisChestReviveTriggered = Boolean(
       chestAbility?.id === "genesis-immortal-chest" && !battle.genesisChestReviveUsed &&
       !lethalProtectionTriggered && !titanSetLethalProtectionTriggered && healedPlayerHealth > 0 && damageTaken > 0 &&
@@ -9687,8 +9949,18 @@ export default function Home() {
       : Math.min(
           battleAbilities.health,
           (timeReversalTriggered
-            ? healedPlayerHealth + spacetimeReversalHealing
-            : lethalProtection.health) + shadowmoonDodgeHealing
+            ? restoreStormPhoenixHealth(
+                healedPlayerHealth + spacetimeReversalHealing,
+                battleAbilities.health,
+                helmetAbility?.effects.stormHelmetHealPercent ?? 20,
+                stormPhoenixLethalProtectionTriggered
+              )
+            : restoreStormPhoenixHealth(
+                lethalProtection.health,
+                battleAbilities.health,
+                helmetAbility?.effects.stormHelmetHealPercent ?? 20,
+                stormPhoenixLethalProtectionTriggered
+              )) + shadowmoonDodgeHealing
         );
     const nextAttackLifestealPercent = lethalProtectionTriggered
       ? lethalProtection.nextAttackLifestealPercent
@@ -9739,7 +10011,7 @@ export default function Home() {
             `【${chestAbility?.name}】龍鎧反震：敵人造成傷害 -${chestAbility?.effects.azureDragonEnemyDamageReductionPercent ?? 15}%、防禦 -${chestAbility?.effects.azureDragonEnemyDefenseReductionPercent ?? 10}%`,
           ]
         : []),
-      ...(voidPhaseRefreshTriggered ? [`【${chestAbility?.name}】相位轉移刷新所有技能冷卻。`] : []),
+      ...(voidPhaseCooldownReductionTriggered ? [`【${chestAbility?.name}】相位轉移使所有技能冷卻減少 1 回合。`] : []),
       ...(genesisChestReviveTriggered ? [`【${chestAbility?.name}】不朽神格觸發：恢復 ${playerHealth} 生命、清除負面狀態並獲得 1 回合無敵。`] : []),
       ...(chestAbility?.id === "eternal-fortress-chest" ? [`【${chestAbility.name}】岩甲 ${Math.min(chestAbility.effects.eternalFortressMaxStacks ?? 10, eternalFortressRockStacksForTurn + (finalIncomingDamageTaken > 0 ? 1 : 0))}/${chestAbility.effects.eternalFortressMaxStacks ?? 10} 層。`] : []),
       ...(dawnWardenShieldTriggered
@@ -9766,7 +10038,9 @@ export default function Home() {
           ]
         : []),
       ...(chestAbility?.id === "astral-sage-chest" && damageTaken > 0
-        ? [`【${chestAbility.name}】將所受傷害的 15% 轉為護盾。`]
+        ? [
+            `【${chestAbility.name}】將所受傷害的 ${chestAbility.effects.astralSageChestShieldConversionPercent ?? 5}% 轉為護盾。`,
+          ]
         : []),
       ...(starCoreShieldGain > 0
         ? [
@@ -9785,7 +10059,7 @@ export default function Home() {
         : []),
       ...(shadowmoonStealthTriggered
         ? [
-            `【${leggingsAbility?.name}】生命低於 40%，進入暗影潛行！傷害 +50%、閃避 +25%、受到傷害 +30%。`,
+            `【${leggingsAbility?.name}】生命低於 40%，首次進入 3 回合暗影潛行：傷害 +30%、閃避 +20%、受到傷害 +30%。`,
           ]
         : []),
       ...(shadowmoonDodgeHealing > 0
@@ -9795,7 +10069,7 @@ export default function Home() {
         : []),
       ...(azureDragonLeggingsEvasionTriggered
         ? [
-            `【${leggingsAbility?.name}】影月龍行觸發：下一擊暴擊率 +${leggingsAbility?.effects.azureDragonLeggingsCritRateBonusOnDodgePercent ?? 25}%，追加 ${leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage} 點傷害。`,
+            `【${leggingsAbility?.name}】影月龍行觸發：下一擊暴擊率 +${leggingsAbility?.effects.azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10}%，追加 ${leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage} 點傷害。`,
           ]
         : []),
       ...(moonStalkerCounterTriggered
@@ -9810,12 +10084,12 @@ export default function Home() {
         : []),
       ...(moonStalkerBowTriggered
         ? [
-            `【${weaponAbility?.name}】沙風獵殺致盲敵人，接下來 3 次攻擊必定命中且暴擊率 +10%。`,
+            `【${weaponAbility?.name}】沙風獵殺使所有敵人命中率降低 20%（1 回合）；接下來 3 次攻擊無視閃避、暴擊率 +5%。`,
           ]
         : []),
       ...(moonStalkerStaffFreezeTriggered
         ? [
-            `【${weaponAbility?.name}】霜月凍結觸發，凍結目標並使後續傷害 +30%。`,
+            `【${weaponAbility?.name}】霜月凍結觸發：目標結霜 2 回合（攻擊 -20%、防禦 +20%），自身後續傷害 +10%。`,
           ]
         : []),
       ...(moonStalkerMarkTriggered
@@ -9884,7 +10158,9 @@ export default function Home() {
           ]
         : []),
       lethalProtectionTriggered
-        ? `致命傷害被【${helmetAbility?.name}】抵銷！下一次成功攻擊將獲得 ${nextAttackLifestealPercent}% 吸血。`
+        ? stormPhoenixLethalProtectionTriggered
+          ? `【${helmetAbility?.name}】涅槃觸發：免疫致命傷害，恢復 ${stormPhoenixHealing} 生命；接下來 3 次攻擊必定暴擊。`
+          : `致命傷害被【${helmetAbility?.name}】抵銷！下一次成功攻擊將獲得 ${nextAttackLifestealPercent}% 吸血。`
         : statusTick.frozen
           ? `${monster.name}被${statusTick.controlLabel ?? "控制"}，無法反擊！`
           : playerEvaded
@@ -9946,13 +10222,21 @@ export default function Home() {
             battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
           ),
           dawnArmorStacks: dawnArmorStacksAfterTurn,
-          shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+          shadowmoonAttackBonusPercent: shadowmoonAttackBonusPercentAfterAction,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusFlatAfterAction,
           shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
           shadowmoonAfterimageTurns: shadowmoonAfterimageTurnsAfterTurn,
           shadowmoonStealthUsed: Boolean(
             battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
           ),
           shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
+        moonStalkerCounterStacks: (battle.moonStalkerCounterStacks ?? 0) +
+          (moonStalkerCounterTriggered ? 1 : 0),
           moonStalkerGuaranteedHitsRemaining:
             moonStalkerGuaranteedHitsAfterAction,
           moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -9974,7 +10258,7 @@ export default function Home() {
           playerStatuses: genesisChestReviveTriggered ? [] : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))
@@ -9987,7 +10271,10 @@ export default function Home() {
           monsterSkillCooldown: nextMonsterSkillCooldown,
           activeBuff: nextActiveBuff,
           activeBuffs: nextActiveBuffLayers,
-          actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+          actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
           turn: battle.turn + 1,
           logs: [
             ...nextLogs,
@@ -10007,7 +10294,7 @@ export default function Home() {
           ...previous,
           ...(!isSoulTrialBattle ? {
             archerDodgeFailStacks: nextArcherDodgeFailStacks,
-            currentHealth: battleAbilities.health,
+            currentHealth: effectiveAbilities.health,
             nextHealthRecoveryAt: 0,
           } : {}),
           coins: getCoinsAfterCombatDeath(previous.coins),
@@ -10056,13 +10343,21 @@ export default function Home() {
           battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
         ),
         dawnArmorStacks: dawnArmorStacksAfterTurn,
-        shadowmoonAttackBonusPercent: shadowmoonAttackBonusAfterAction,
+        shadowmoonAttackBonusPercent: shadowmoonAttackBonusPercentAfterAction,
+        shadowmoonAttackBonusFlat: shadowmoonAttackBonusFlatAfterAction,
         shadowmoonAttackBonusTurns: shadowmoonAttackBonusTurnsAfterAction,
         shadowmoonAfterimageTurns: shadowmoonAfterimageTurnsAfterTurn,
         shadowmoonStealthUsed: Boolean(
           battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
         ),
         shadowmoonStealthActive,
+        shadowmoonStealthTurnsRemaining: shadowmoonStealthActive
+          ? shadowmoonStealthTriggered
+            ? Math.max(0, (leggingsAbility?.effects.moonStalkerStealthDurationTurns ?? 3) - 1)
+            : Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+          : 0,
+        moonStalkerCounterStacks: (battle.moonStalkerCounterStacks ?? 0) +
+          (moonStalkerCounterTriggered ? 1 : 0),
         moonStalkerGuaranteedHitsRemaining:
           moonStalkerGuaranteedHitsAfterAction,
         moonStalkerStaffDamageTurns: moonStalkerStaffDamageTurnsAfterAction,
@@ -10080,7 +10375,7 @@ export default function Home() {
         playerStatuses: genesisChestReviveTriggered ? [] : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))
@@ -10093,7 +10388,10 @@ export default function Home() {
         monsterSkillCooldown: nextMonsterSkillCooldown,
         activeBuff: nextActiveBuff,
         activeBuffs: nextActiveBuffLayers,
-        actionLockTurns: Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+        actionLockTurns:
+          leggingsAbility?.id === "titan-bastion-leggings"
+            ? 0
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
         turn: battle.turn + 1,
         logs: [
           ...nextLogs,
@@ -10112,7 +10410,7 @@ export default function Home() {
       setState(previous => ({
         ...applyCombatDeathPenalty(previous),
         archerDodgeFailStacks: nextArcherDodgeFailStacks,
-        currentHealth: battleAbilities.health,
+        currentHealth: effectiveAbilities.health,
         nextHealthRecoveryAt: 0,
         combatCooldownUntil:
           Date.now() + GAME_RULES.combat.cooldownMinutes * 60 * 1000,
@@ -10204,13 +10502,20 @@ export default function Home() {
         battle.deepSeaStarCoreUsed || deepSeaStarCoreTriggered
       ),
       dawnArmorStacks: timeReversalTriggered ? 0 : dawnArmorStacksAfterTurn,
-      shadowmoonAttackBonusPercent: timeReversalTriggered ? 0 : shadowmoonAttackBonusAfterAction,
+      shadowmoonAttackBonusPercent: timeReversalTriggered ? 0 : shadowmoonAttackBonusPercentAfterAction,
+      shadowmoonAttackBonusFlat: timeReversalTriggered ? 0 : shadowmoonAttackBonusFlatAfterAction,
       shadowmoonAttackBonusTurns: timeReversalTriggered ? 0 : shadowmoonAttackBonusTurnsAfterAction,
       shadowmoonAfterimageTurns: timeReversalTriggered ? 0 : shadowmoonAfterimageTurnsAfterTurn,
       shadowmoonStealthUsed: Boolean(
         battle.shadowmoonStealthUsed || shadowmoonStealthTriggered
       ),
       shadowmoonStealthActive: timeReversalTriggered ? false : shadowmoonStealthActive,
+      shadowmoonStealthTurnsRemaining: timeReversalTriggered ? 0 : shadowmoonStealthActive
+        ? Math.max(0, (battle.shadowmoonStealthTurnsRemaining ?? 0) - 1)
+        : 0,
+      moonStalkerCounterStacks: timeReversalTriggered
+        ? 0
+        : (battle.moonStalkerCounterStacks ?? 0) + (moonStalkerCounterTriggered ? 1 : 0),
       moonStalkerGuaranteedHitsRemaining: timeReversalTriggered ? 0 : moonStalkerGuaranteedHitsAfterAction,
       moonStalkerStaffDamageTurns: timeReversalTriggered ? 0 : moonStalkerStaffDamageTurnsAfterAction,
       titanBastionState: timeReversalTriggered
@@ -10232,7 +10537,7 @@ export default function Home() {
       mythicHelmetCalibrationLastTurn: timeReversalTriggered ? 0 : mythicCalibrationTriggered ? battle.turn : battle.mythicHelmetCalibrationLastTurn ?? 0,
       mythicHelmetFrenzyStacks: timeReversalTriggered ? 0 : mythicFrenzyStacks,
       mythicHelmetAweTurnsRemaining: timeReversalTriggered ? 0 : titanAweTurnsRemaining,
-      stormSwordSoulGuaranteedCritsRemaining: timeReversalTriggered ? 0 : stormPhoenixCritsAfterPlayerAction,
+      stormSwordSoulGuaranteedCritsRemaining: timeReversalTriggered ? 0 : stormPhoenixCritsAfterTurn,
       stormSwordSoulChestStacks: timeReversalTriggered ? 0 : stormSwordSoulChestStacksAfterAction,
       stormSwordSoulAmuletStacks: timeReversalTriggered ? [] : stormSwordSoulAmuletStacksAfterAction,
       stormSwordSoulSetStacks: timeReversalTriggered ? [] : stormSwordSoulSetStacksAfterAction,
@@ -10259,7 +10564,7 @@ export default function Home() {
           : calibratedPlayerStatuses,
       genesisChestReviveUsed: Boolean(battle.genesisChestReviveUsed || genesisChestReviveTriggered),
       genesisChestInvulnerabilityTurnsRemaining: timeReversalTriggered ? 0 : genesisChestInvulnerabilityTurnsAfterTurn,
-      voidChestLastCooldownRefreshAt: voidPhaseRefreshTriggered ? voidPhaseRefreshAt : (battle.voidChestLastCooldownRefreshAt ?? 0),
+      voidChestLastCooldownReductionTurn: voidPhaseCooldownReductionTriggered ? battle.turn : battle.voidChestLastCooldownReductionTurn,
       omniscientChestStacks: timeReversalTriggered ? 0 : chestAbility?.id === "omniscient-elemental-chest"
         ? selectedSkill
           ? (selectedSkill.effectType !== "buff" && omniscientChestStacksAtStart >= (chestAbility.effects.omniscientChestMaxStacks ?? 3) ? 0 : Math.min(chestAbility.effects.omniscientChestMaxStacks ?? 3, omniscientChestStacksAtStart + 1))
@@ -10275,11 +10580,11 @@ export default function Home() {
       activeBuff: timeReversalTriggered ? null : nextActiveBuff,
       activeBuffs: timeReversalTriggered ? [] : nextActiveBuffLayers,
       actionLockTurns:
-        timeReversalTriggered
+        timeReversalTriggered || leggingsAbility?.id === "titan-bastion-leggings"
           ? 0
           : selectedSkill?.name === "終焉狙殺"
-          ? 1
-          : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
+            ? 1
+            : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
       turn: battle.turn + 1,
       logs: nextLogs,
       damageDealt:
@@ -10291,7 +10596,9 @@ export default function Home() {
     setState(previous => ({
       ...previous,
       archerDodgeFailStacks: isSoulTrialBattle ? previous.archerDodgeFailStacks : timeReversalTriggered ? 0 : nextArcherDodgeFailStacks,
-      currentHealth: isSoulTrialBattle ? previous.currentHealth : playerHealth,
+      currentHealth: isSoulTrialBattle
+        ? previous.currentHealth
+        : Math.min(effectiveAbilities.health, playerHealth),
       nextHealthRecoveryAt:
         isSoulTrialBattle ? previous.nextHealthRecoveryAt : previous.nextHealthRecoveryAt > 0
           ? previous.nextHealthRecoveryAt
@@ -10472,6 +10779,12 @@ export default function Home() {
       setProfiles(importedProfiles);
       setActiveProfileId(nextActiveProfileId);
       setState(nextActiveProfile.state);
+      setSharedRewardVault(
+        normalizeSharedRewardVault({
+          rewards: archive.sharedRewards,
+          redemptions: archive.sharedRewardRedemptions,
+        })
+      );
       setBoardSize(archive.boardSize);
       setPermanentlyDiscoveredEquipmentNames(
         parseDiscoveredEquipmentNames(archive.discoveredEquipmentNames)
@@ -11080,7 +11393,7 @@ export default function Home() {
       showToast("獎勵名稱與金幣需求都要填寫");
       return;
     }
-    setState(previous => {
+    setSharedRewardVault(previous => {
       if (modal?.kind === "reward" && modal.rewardId) {
         return {
           ...previous,
@@ -11104,7 +11417,7 @@ export default function Home() {
         rewards: [
           ...previous.rewards,
           {
-            id: `reward-${Date.now()}`,
+            id: `reward-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             title,
             description:
               rewardDraft.description.trim() || "完成任務後，給自己的小獎勵",
@@ -11132,8 +11445,11 @@ export default function Home() {
     setState(previous => ({
       ...previous,
       coins: previous.coins - reward.cost,
-      rewardRedemptions: [
-        ...previous.rewardRedemptions,
+    }));
+    setSharedRewardVault(previous => ({
+      ...previous,
+      redemptions: [
+        ...previous.redemptions,
         {
           id: `redemption-${redeemedAt}-${Math.random().toString(36).slice(2, 8)}`,
           rewardId: reward.id,
@@ -11154,13 +11470,13 @@ export default function Home() {
     ) {
       return;
     }
-    const previousRewards = state.rewards;
-    setState(previous => ({
+    const previousRewards = sharedRewardVault.rewards;
+    setSharedRewardVault(previous => ({
       ...previous,
       rewards: previous.rewards.filter(item => item.id !== reward.id),
     }));
     showUndoToast(`已刪除「${reward.title}」`, () => {
-      setState(previous => ({ ...previous, rewards: previousRewards }));
+      setSharedRewardVault(previous => ({ ...previous, rewards: previousRewards }));
       clearUndoAction();
       showToast("獎勵已復原");
     });
@@ -15014,14 +15330,14 @@ export default function Home() {
                     <Gift size={15} /> REWARD VAULT
                   </div>
                   <h2>獎勵寶庫</h2>
-                  <p>把努力換成真正想要的休息與小確幸。</p>
+                  <p>所有存檔共用獎勵清單與兌換歷史；金幣仍由目前角色獨立支付。</p>
                 </div>
                 <button className="secondary-button" onClick={openNewReward}>
                   <Plus size={17} /> 自訂獎勵
                 </button>
               </div>
               <div className="reward-grid">
-                {state.rewards.map(reward => {
+                {sharedRewardVault.rewards.map(reward => {
                   const canRedeem = state.coins >= reward.cost;
                   return (
                     <div
@@ -15078,9 +15394,9 @@ export default function Home() {
                       <ScrollText size={14} /> REDEMPTION LOG
                     </div>
                     <h3 id="reward-history-title">兌換歷史</h3>
-                    <p>查看目前角色過去兌換過的獎勵與花費金幣。</p>
+                    <p>查看所有角色共用的兌換紀錄；花費只從目前角色扣除。</p>
                   </div>
-                  <strong>{state.rewardRedemptions.length} 筆紀錄</strong>
+                  <strong>{sharedRewardVault.redemptions.length} 筆紀錄</strong>
                 </div>
                 <label className="reward-history-search">
                   <Search size={15} />
@@ -15098,7 +15414,7 @@ export default function Home() {
                   <div className="reward-history-empty">
                     <ScrollText size={20} />
                     <span>
-                      {state.rewardRedemptions.length === 0
+                      {sharedRewardVault.redemptions.length === 0
                         ? "目前還沒有兌換紀錄"
                         : "找不到符合的兌換紀錄"}
                     </span>
@@ -16077,11 +16393,29 @@ export default function Home() {
                     <small>
                       {getEquippedSpecialAbility("武器")?.id ===
                       "astral-sage-staff"
-                        ? "下一次傷害技能連續施放兩次，且不進入冷卻"
+                        ? "下一次傷害或治療技能連續施放兩次，且不進入冷卻"
                         : "下一次技能傷害 +30%，不進入冷卻"}
                     </small>
                   </span>
                 )}
+                {(battle.stormSwordSoulGuaranteedCritsRemaining ?? 0) > 0 && (
+                  <span className="battle-effect battle-effect-buff">
+                    <strong>風暴涅槃</strong>
+                    <small>
+                      剩餘 {battle.stormSwordSoulGuaranteedCritsRemaining} 次攻擊必定暴擊
+                    </small>
+                  </span>
+                )}
+                {!battle.soulCombatant &&
+                  equippedHelmetAbility?.id === "azure-dragon-helmet" &&
+                  battle.playerHealth / Math.max(1, battleAbilities.health) > 0.6 && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>天穹龍威</strong>
+                      <small>
+                        攻擊 +{equippedHelmetAbility.effects.azureDragonAttackBonusAbove60HealthPercent ?? 10}% · 防禦 +{equippedHelmetAbility.effects.azureDragonDefenseBonusAbove60HealthPercent ?? 10}%
+                      </small>
+                    </span>
+                  )}
                 {(battle.astralSageShield ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>星界護盾</strong>
@@ -16116,15 +16450,51 @@ export default function Home() {
                         battle.leggingsPassiveState
                           ?.azureDragonNextAttackBonusDamage
                       }{" "}
-                      點傷害與 25% 暴擊率
+                      點傷害與暴擊率 +
+                      {equippedLeggingsAbility?.effects
+                        .azureDragonLeggingsCritRateBonusOnDodgePercent ?? 10}
+                      %
                     </small>
                   </span>
                 )}
+                {!battle.soulCombatant &&
+                  equippedLeggingsAbility?.id === "titan-bastion-leggings" && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>不動根基</strong>
+                      <small>免疫負面與控制效果</small>
+                      <small>
+                        每回合恢復最大生命 {equippedLeggingsAbility.effects.titanLeggingsHealMaxHealthPercent ?? 3}% · 防禦 +{equippedLeggingsAbility.effects.titanLeggingsDefenseBonusPercent ?? 10}%
+                      </small>
+                    </span>
+                  )}
+                {!battle.soulCombatant &&
+                  equippedAmuletAbility?.id === "titan-bastion-amulet" && (
+                    <span className="battle-effect battle-effect-buff">
+                      <strong>巨獸獵殺</strong>
+                      <small>
+                        總防禦的 {equippedAmuletAbility.effects.titanAmuletDefenseToAttackPercent ?? 10}% 轉為力量與智力
+                      </small>
+                      {(battle.groupMembers?.find(
+                        member => member.id === battle.targetMonsterMemberId
+                      )?.health ?? battle.monsterHealth) /
+                        Math.max(
+                          1,
+                          battle.groupMembers?.find(
+                            member => member.id === battle.targetMonsterMemberId
+                          )?.maxHealth ?? battle.monsterSnapshot.health
+                        ) >
+                        battle.playerHealth / Math.max(1, battleAbilities.health) && (
+                        <small>
+                          攻擊生命比例較高的敵人時傷害 +{equippedAmuletAbility.effects.titanAmuletDamageBonusHigherHealthPercent ?? 10}%
+                        </small>
+                      )}
+                    </span>
+                  )}
                 {(battle.titanBastionState?.helmetShield ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>山脈硬化</strong>
                     <small>
-                      臨時護甲 {battle.titanBastionState?.helmetShield} 點 ·
+                      護盾 {battle.titanBastionState?.helmetShield} 點 ·
                       剩餘
                       {battle.titanBastionState?.helmetShieldTurnsRemaining ??
                         0}{" "}
@@ -16201,8 +16571,16 @@ export default function Home() {
                 )}
                 {(battle.stormSwordSoulChestStacks ?? 0) > 0 && (
                   <span className="battle-effect battle-effect-buff">
-                    <strong>風暴胸甲蓄勢</strong>
-                    <small>{battle.stormSwordSoulChestStacks}/5 層</small>
+                    <strong>疾風氣勁</strong>
+                    <small>
+                      閃避率 +{(battle.stormSwordSoulChestStacks ?? 0) * (equippedChestAbility?.effects.stormChestDodgePercentPerStack ?? 3)}% · {battle.stormSwordSoulChestStacks}/{equippedChestAbility?.effects.stormChestMaxStacks ?? 5} 層
+                    </small>
+                    {(battle.stormSwordSoulChestStacks ?? 0) >=
+                      (equippedChestAbility?.effects.stormChestMaxStacks ?? 5) && (
+                      <small>
+                        承受單體傷害 -{equippedChestAbility?.effects.stormChestSingleTargetDamageReductionAtMaxStacks ?? 15}%
+                      </small>
+                    )}
                   </span>
                 )}
                 {(battle.stormSwordSoulAmuletStacks ?? []).some(
@@ -16211,17 +16589,10 @@ export default function Home() {
                   <span className="battle-effect battle-effect-buff">
                     <strong>風暴徽記充能</strong>
                     <small>
-                      {
-                        (battle.stormSwordSoulAmuletStacks ?? []).filter(
-                          turns => turns > 0
-                        ).length
-                      }
-                      /3 層 · 剩餘
-                      {Math.max(
-                        0,
-                        ...(battle.stormSwordSoulAmuletStacks ?? [])
-                      )}{" "}
-                      回合
+                      攻擊 +{(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).length * (equippedAmuletAbility?.effects.stormAmuletAttackBonusPercent ?? 8)}%
+                    </small>
+                    <small>
+                      {(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).length}/{equippedAmuletAbility?.effects.stormAmuletMaxStacks ?? 3} 層 · 各層剩餘 {(battle.stormSwordSoulAmuletStacks ?? []).filter(turns => turns > 0).join("、")} 回合
                     </small>
                   </span>
                 )}
@@ -16240,15 +16611,15 @@ export default function Home() {
                 {battleAstralSageTwoPieceActive && (
                   <span className="battle-effect battle-effect-buff">
                     <strong>星能湧動</strong>
-                    <small>{battle.astralEnergyStacks ?? 0}/4 層</small>
+                    <small>{battle.astralEnergyStacks ?? 0}/5 層</small>
                     {(battle.astralEnergyStacks ?? 0) > 0 && (
                       <small>
                         魔法傷害 +{(battle.astralEnergyStacks ?? 0) * 3}% ·
-                        技能暴擊率 +{(battle.astralEnergyStacks ?? 0) * 2}%
+                        技能傷害 +{(battle.astralEnergyStacks ?? 0) * 2}%
                       </small>
                     )}
                     {battleAstralSageFourPieceActive &&
-                      (battle.astralEnergyStacks ?? 0) >= 4 && (
+                      (battle.astralEnergyStacks ?? 0) >= 5 && (
                         <small>下一次傷害技能觸發星辰隕落</small>
                       )}
                   </span>
@@ -16325,6 +16696,12 @@ export default function Home() {
                 {!temporaryBattleBuff &&
                   !battlePassiveEquipmentBuffs.length &&
                   !battleRecentEquipmentTriggers.length &&
+                  (battle.stormSwordSoulGuaranteedCritsRemaining ?? 0) === 0 &&
+                  (battle.soulCombatant ||
+                    (equippedLeggingsAbility?.id !== "titan-bastion-leggings" &&
+                      equippedAmuletAbility?.id !== "titan-bastion-amulet" &&
+                      !(equippedHelmetAbility?.id === "azure-dragon-helmet" &&
+                        battle.playerHealth / Math.max(1, battleAbilities.health) > 0.6))) &&
                   !(battle.astralSageShield ?? 0) &&
                   !(battle.dawnWardenShield ?? 0) &&
                   !(battle.azureDragonShield ?? 0) &&

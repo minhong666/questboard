@@ -372,7 +372,7 @@ const sixSetEquipmentTemplates: EquipmentDatabaseTemplate[] =
       : setPieceNames[template.slot];
     return {
       ...template,
-      setId: `${theme.id}-${template.rarity}`,
+      setId: theme.id,
       name: `${theme.name}·${template.rarity}${pieceName}`,
       specialAbilityId:
         getEquipmentSpecialAbilityIdByName(

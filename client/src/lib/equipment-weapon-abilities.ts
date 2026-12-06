@@ -90,21 +90,21 @@ export const legendaryWeaponAbilities: Partial<
     id: "astral-sage-sword",
     name: "星輝魔刃",
     description:
-      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成物理與奧術雙重爆發。",
+      "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 25% 機率造成相當於物理攻擊 50% 的奧術傷害。",
     effects: {
       astralSageSwordStrengthToMagicPercent: 30,
       astralSageSwordBurstChancePercent: 25,
-      astralSageSwordBurstDamagePercentStrength: 30,
+      astralSageSwordBurstDamagePercentStrength: 50,
     },
   },
   "astral-sage-dagger": {
     id: "astral-sage-dagger",
     name: "毒棘星閃",
     description:
-      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低魔法抗性 15%。",
+      "暴擊時施加星毒 3 回合，每回合造成目標最大生命 5% 的真實奧術傷害，並降低防禦 10%。",
     effects: {
       astralSageDaggerPoisonMaxHealthPercent: 5,
-      astralSageDaggerMagicResistanceReductionPercent: 15,
+      astralSageDaggerDefenseReductionPercent: 10,
       astralSageDaggerPoisonDurationTurns: 3,
     },
   },
@@ -112,10 +112,10 @@ export const legendaryWeaponAbilities: Partial<
     id: "astral-sage-bow",
     name: "月弦星箭",
     description:
-      "普通攻擊額外造成相當於智力 120% 的魔法傷害，無視目標 20% 魔法防禦。",
+      "普通攻擊額外造成相當於智力 60% 的魔法傷害，無視目標 10% 魔法防禦。",
     effects: {
-      astralSageBowBonusDamagePercentIntelligence: 120,
-      astralSageBowMagicResistancePiercePercent: 20,
+      astralSageBowBonusDamagePercentIntelligence: 60,
+      astralSageBowMagicResistancePiercePercent: 10,
     },
   },
   "astral-sage-staff": {
@@ -128,10 +128,11 @@ export const legendaryWeaponAbilities: Partial<
     id: "titan-bastion-sword",
     name: "王道重壓",
     description:
-      "攻擊時附加總防禦力 80% 的真實物理傷害；暴擊時有 30% 機率暈眩目標 1 回合。",
+      "攻擊時有 50% 機率附加總防禦力 60% 的真實物理傷害；暴擊時有 20% 機率暈眩目標 1 回合。",
     effects: {
-      titanSwordTrueDamageDefensePercent: 80,
-      titanSwordStunChanceOnCriticalPercent: 30,
+      titanSwordProcChancePercent: 50,
+      titanSwordTrueDamageDefensePercent: 60,
+      titanSwordStunChanceOnCriticalPercent: 20,
       titanSwordStunDurationTurns: 1,
     },
   },
@@ -139,10 +140,10 @@ export const legendaryWeaponAbilities: Partial<
     id: "titan-bastion-dagger",
     name: "巨力招架",
     description:
-      "受擊或成功閃避時有 25% 機率反擊，造成總防禦力 200% 的傷害，並使目標防禦降低 15%，持續 2 回合。",
+      "受擊或成功閃避時有 25% 機率反擊，造成總防禦力 100% 的傷害，並使目標防禦降低 15%，持續 2 回合。",
     effects: {
       titanDaggerCounterChancePercent: 25,
-      titanDaggerCounterDamageDefensePercent: 200,
+      titanDaggerCounterDamageDefensePercent: 100,
       titanDaggerDefenseReductionPercent: 15,
       titanDaggerEffectDurationTurns: 2,
     },
@@ -151,9 +152,10 @@ export const legendaryWeaponAbilities: Partial<
     id: "titan-bastion-bow",
     name: "天穹重弩",
     description:
-      "箭矢傷害附加總防禦力 100%，並使目標造成的傷害降低 12%，持續 2 回合。",
+      "箭矢有 30% 機率造成額外總防禦力 80% 傷害，並使目標造成的傷害降低 12%，持續 2 回合。",
     effects: {
-      titanBowDamageBonusDefensePercent: 100,
+      titanBowProcChancePercent: 30,
+      titanBowDamageBonusDefensePercent: 80,
       titanBowEnemyDamageReductionPercent: 12,
       titanBowEffectDurationTurns: 2,
     },
@@ -162,10 +164,10 @@ export const legendaryWeaponAbilities: Partial<
     id: "titan-bastion-staff",
     name: "炎脈盾壁",
     description:
-      "施放技能時獲得可吸收總防禦力 150% 傷害的熔岩盾陣，持續 2 回合；同時每回合對敵人造成總防禦與智力之和 50% 的火焰傷害。",
+      "施放技能時獲得可吸收總防禦力 15% 傷害的熔岩盾陣，持續 2 回合；同時每回合對敵人造成總防禦與智力之和 25% 的火焰傷害。",
     effects: {
-      titanStaffShieldDefensePercent: 150,
-      titanStaffAoeDamagePercentDefenseAndIntelligence: 50,
+      titanStaffShieldDefensePercent: 15,
+      titanStaffAoeDamagePercentDefenseAndIntelligence: 25,
       titanStaffEffectDurationTurns: 2,
     },
   },
@@ -173,20 +175,20 @@ export const legendaryWeaponAbilities: Partial<
     id: "storm-sword-soul-sword",
     name: "星界風雷斬",
     description:
-      "普通攻擊與傷害技能命中時有 30% 機率召喚風雷劍氣，對目標及所有附近敵人造成力量 80% 的物理傷害。",
+      "普通攻擊與傷害技能命中時有 30% 機率召喚風雷劍氣，對目標及所有附近敵人造成力量 60% 的物理傷害。",
     effects: {
       stormSwordProcChancePercent: 30,
-      stormSwordAoeDamagePercentStrength: 80,
+      stormSwordAoeDamagePercentStrength: 60,
     },
   },
   "storm-sword-soul-dagger": {
     id: "storm-sword-soul-dagger",
     name: "虛空瞬影殺",
     description:
-      "暴擊時有 35% 機率追加一擊，造成攻擊傷害 80% 的真實傷害，並使目標受到的暴擊傷害提高 20%，持續 2 回合。",
+      "暴擊時有 30% 機率追加一擊，造成攻擊傷害 50% 的真實傷害，並使目標受到的暴擊傷害提高 20%，持續 2 回合。",
     effects: {
-      stormDaggerProcChancePercent: 35,
-      stormDaggerTrueDamagePercentAttack: 80,
+      stormDaggerProcChancePercent: 30,
+      stormDaggerTrueDamagePercentAttack: 50,
       stormDaggerCriticalDamageTakenBonusPercent: 20,
       stormDaggerDurationTurns: 2,
     },
@@ -205,12 +207,12 @@ export const legendaryWeaponAbilities: Partial<
     id: "storm-sword-soul-staff",
     name: "創世雷霆鏈",
     description:
-      "施放技能時有 30% 機率造成相當於技能傷害 50% 的雷霆彈跳，可額外跳躍 2 次且不衰減；若戰場僅有一名敵人，另造成智力 100% 的天雷傷害。",
+      "施放技能時有 30% 機率造成相當於技能傷害 50% 的雷霆彈跳，可額外跳躍 2 次且不衰減；若戰場僅有一名敵人，另造成智力 60% 的天雷傷害。",
     effects: {
       stormStaffProcChancePercent: 30,
       stormStaffChainDamagePercentSkill: 50,
       stormStaffMaxAdditionalBounces: 2,
-      stormStaffSingleTargetExplosionPercentIntelligence: 100,
+      stormStaffSingleTargetExplosionPercentIntelligence: 60,
     },
   },
   "azure-dragon-bow": {
@@ -271,10 +273,11 @@ export const legendaryWeaponAbilities: Partial<
     id: "moon-stalker-sword",
     name: "月刃突襲",
     description:
-      "成功閃避後以 120% 力量反擊，並使目標流血 3 回合（每回合反擊傷害 10%），受到治療降低 50%。",
+      "成功閃避後有 50% 機率以力量 60% 反擊；每次反擊成功，下次反擊傷害 +5%；使目標流血 3 回合，受到治療降低 50%。",
     effects: {
-      moonStalkerSwordCounterDamagePercentStrength: 120,
-      moonStalkerSwordBleedPercentCounterDamage: 10,
+      moonStalkerSwordCounterChancePercent: 50,
+      moonStalkerSwordCounterDamagePercentStrength: 60,
+      moonStalkerSwordCounterDamageBonusPerSuccessPercent: 5,
       moonStalkerSwordHealingReductionPercent: 50,
       moonStalkerEffectDurationTurns: 3,
     },
@@ -283,35 +286,36 @@ export const legendaryWeaponAbilities: Partial<
     id: "moon-stalker-dagger",
     name: "迅牙撕裂",
     description:
-      "暴擊時有 35% 機率追加一次相當於原傷害 50% 的物理傷害，並無視目標 15% 防禦。",
+      "暴擊時有 35% 機率追加一次相當於原傷害 25% 的物理傷害，並無視目標 10% 防禦。",
     effects: {
       moonStalkerDaggerDoubleStrikeChancePercent: 35,
-      moonStalkerDaggerBonusDamagePercent: 50,
-      moonStalkerDaggerDefensePiercePercent: 15,
+      moonStalkerDaggerBonusDamagePercent: 25,
+      moonStalkerDaggerDefensePiercePercent: 10,
     },
   },
   "moon-stalker-bow": {
     id: "moon-stalker-bow",
     name: "沙風獵殺",
     description:
-      "遠程暴擊時使所有敵人命中率降低 20%，並使自身接下來 3 次攻擊必定命中、暴擊率提高 10%。",
+      "遠程暴擊時使所有敵人命中率降低 20%，並使自身接下來 3 次攻擊無視閃避率、暴擊率提高 5%。",
     effects: {
       moonStalkerBowBlindAccuracyReductionPercent: 20,
+      moonStalkerBowBlindDurationTurns: 1,
       moonStalkerBowGuaranteedHits: 3,
-      moonStalkerBowCritRateBonusPercent: 10,
+      moonStalkerBowCritRateBonusPercent: 5,
     },
   },
   "moon-stalker-staff": {
     id: "moon-stalker-staff",
     name: "霜月凍結",
     description:
-      "技能命中時有 50% 機率凍結目標 2 回合，使其攻擊降低 20%、防禦提高 20%；自身後續傷害提高 30%，持續 2 回合。",
+      "技能命中時有 30% 機率使目標結霜 2 回合，攻擊降低 20%、防禦提高 20%；自身後續傷害提高 10%，持續 2 回合。",
     effects: {
-      moonStalkerStaffFreezeChancePercent: 50,
-      moonStalkerStaffFreezeDurationTurns: 2,
+      moonStalkerStaffFrostChancePercent: 30,
+      moonStalkerStaffFrostDurationTurns: 2,
       moonStalkerStaffEnemyDamageReductionPercent: 20,
       moonStalkerStaffEnemyDefenseBonusPercent: 20,
-      moonStalkerStaffBonusDamagePercent: 30,
+      moonStalkerStaffBonusDamagePercent: 10,
       moonStalkerEffectDurationTurns: 2,
     },
   },
