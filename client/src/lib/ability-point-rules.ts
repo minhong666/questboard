@@ -48,7 +48,10 @@ export function getAbilityPointCombatGain(
   key: AbilityPointCombatStat,
   jobClass?: "warrior" | "archer" | "mage" | "rogue"
 ) {
-  if (key === "critRate" && jobClass === "rogue") return 1.5;
+  if (jobClass === "rogue") {
+    if (key === "critRate") return 1;
+    if (key === "critDamage") return 1.5;
+  }
   return LEGACY_COMBAT_GAIN[key] * ABILITY_POINT_EFFECTIVENESS;
 }
 
