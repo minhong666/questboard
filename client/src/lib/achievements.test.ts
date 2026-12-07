@@ -16,6 +16,7 @@ describe("achievements", () => {
     timerSeconds: 3600,
     streak: 7,
     defeatedMonsters: 3,
+    distinctDefeatedMonsters: 3,
     inventoryItems: 4,
     unlockedSkills: 2,
     skillUpgradeLevels: 0,
@@ -45,6 +46,24 @@ describe("achievements", () => {
     const progress = getAchievementProgress(achievement, context);
     expect(progress.label).toBe("2 / 4");
     expect(progress.completed).toBe(false);
+  });
+
+  it("requires three different monster species for the monster hunter achievement", () => {
+    const achievement = ACHIEVEMENTS.find(item => item.id === "monster-hunter")!;
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 10,
+        distinctDefeatedMonsters: 1,
+      }).completed
+    ).toBe(false);
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 3,
+        distinctDefeatedMonsters: 3,
+      }).completed
+    ).toBe(true);
   });
 
   it("keeps 45 milestones after removing skill collection milestones", () => {

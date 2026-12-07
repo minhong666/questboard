@@ -4,6 +4,7 @@ export type AchievementContext = {
   timerSeconds: number;
   streak: number;
   defeatedMonsters: number;
+  distinctDefeatedMonsters: number;
   inventoryItems: number;
   unlockedSkills: number;
   skillUpgradeLevels: number;
@@ -326,7 +327,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     goal: 3,
     rewardCoins: 30,
     icon: "skull",
-    getValue: context => context.defeatedMonsters,
+    getValue: context => context.distinctDefeatedMonsters,
     formatProgress: integerProgress,
   },
   {

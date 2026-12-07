@@ -283,10 +283,14 @@ import {
   selectDailyMonsterDefinitions,
 } from "../lib/monster-database";
 import type { MonsterMechanicDefinition } from "../lib/monster-database";
+import { getDailyMonsterId } from "../lib/daily-monster-ids";
 import {
-  getDailyMonsterId,
-  normalizeDailyMonsterId,
-} from "../lib/daily-monster-ids";
+  getSharedMonsterCodexIdentities,
+  getUniqueDefeatedMonsterCount,
+  normalizeDefeatedMonsterIds,
+  normalizeTotalMonsterDefeats,
+  recordMonsterVictory,
+} from "../lib/monster-defeats";
 import {
   applyMonsterGroupAreaDamage,
   applyMonsterGroupMappedAreaDamage,
@@ -922,6 +926,7 @@ type AppState = {
   abilityLevel: number;
   abilityAutoGrowthApplied: boolean;
   defeatedMonsterIds: string[];
+  totalMonstersDefeated: number;
   currentHealth: number;
   nextHealthRecoveryAt: number;
   combatCooldownUntil: number;
@@ -2232,6 +2237,7 @@ const initialState: AppState = {
   abilityLevel: 14,
   abilityAutoGrowthApplied: true,
   defeatedMonsterIds: [],
+  totalMonstersDefeated: 0,
   currentHealth: 230,
   nextHealthRecoveryAt: 0,
   combatCooldownUntil: 0,
@@ -2484,9 +2490,13 @@ function loadState(): AppState {
           : Math.max(0, (playerLevel - 1) * pointsPerLevelForSave),
       abilityLevel: Math.max(storedAbilityLevel, playerLevel),
       abilityAutoGrowthApplied: true,
-      defeatedMonsterIds: Array.isArray(parsed.defeatedMonsterIds)
-        ? parsed.defeatedMonsterIds
-        : [],
+      defeatedMonsterIds: normalizeDefeatedMonsterIds(
+        parsed.defeatedMonsterIds
+      ),
+      totalMonstersDefeated: normalizeTotalMonsterDefeats(
+        parsed.totalMonstersDefeated,
+        parsed.defeatedMonsterIds
+      ),
       currentHealth,
       nextHealthRecoveryAt:
         typeof parsed.nextHealthRecoveryAt === "number"
@@ -2611,6 +2621,13 @@ function normalizeProfileLoot(profileState: AppState): AppState {
   );
   return migrateAbilityPointSystem({
     ...profileState,
+    defeatedMonsterIds: normalizeDefeatedMonsterIds(
+      profileState.defeatedMonsterIds
+    ),
+    totalMonstersDefeated: normalizeTotalMonsterDefeats(
+      profileState.totalMonstersDefeated,
+      profileState.defeatedMonsterIds
+    ),
     abilities,
     jobClass,
     abilityPointRulesVersion: profileState.abilityPointRulesVersion ?? 0,
@@ -3311,6 +3328,7 @@ export default function Home() {
     skillUpgradeLevels: {},
     specialization: getDefaultSpecialization(jobClass),
     defeatedMonsterIds: [],
+    totalMonstersDefeated: 0,
     currentHealth: defaultAbilities.health,
     nextHealthRecoveryAt: 0,
     combatCooldownUntil: 0,
@@ -3475,9 +3493,9 @@ export default function Home() {
       ) ?? -1,
     [boardSlotCount, taskBySlot]
   );
-  const defeatedMonsterIds = Array.isArray(state.defeatedMonsterIds)
-    ? state.defeatedMonsterIds
-    : [];
+  const defeatedMonsterIds = normalizeDefeatedMonsterIds(
+    state.defeatedMonsterIds
+  );
   const inventory = Array.isArray(state.inventory) ? state.inventory : [];
   const getLootCategoryItems = (category: LootCategory) =>
     inventory.filter(item =>
@@ -3617,6 +3635,17 @@ export default function Home() {
         (codexDiscoveredCount / EQUIPMENT_CODEX_TEMPLATES.length) * 100
       )
     : 0;
+  const monsterCodexIdentities = getSharedMonsterCodexIdentities(
+    [
+      ...profiles.map(profile =>
+        profile.id === activeProfileId
+          ? defeatedMonsterIds
+          : profile.state.defeatedMonsterIds
+      ),
+      defeatedMonsterIds,
+    ],
+    bosses.map(boss => boss.id)
+  );
   const monsterCodexEntries = [
     ...DAILY_MONSTER_CATALOG.map((monster, index) => ({
       id: `catalog-${index}`,
@@ -3627,9 +3656,7 @@ export default function Home() {
       isBoss: false,
       mechanicLabels: getMonsterMechanicLabels(monster),
       encounterType: monster.encounterType,
-      discovered: defeatedMonsterIds.some(
-        id => id.startsWith("daily-") && id.includes(`-${index}-`)
-      ),
+      discovered: monsterCodexIdentities.has(`daily:${index}`),
     })),
     ...bosses.map(boss => ({
       id: boss.id,
@@ -3640,9 +3667,7 @@ export default function Home() {
       isBoss: true,
       encounterType: undefined,
       mechanicLabels: getMonsterMechanicLabels(boss),
-      discovered: defeatedMonsterIds.some(
-        id => id === boss.id || id.startsWith(`${boss.id}-`)
-      ),
+      discovered: monsterCodexIdentities.has(`boss:${boss.id}`),
     })),
     ...soulTrialMonsters.map((monster, index) => ({
       id: `soul-catalog-${index}`,
@@ -3653,9 +3678,7 @@ export default function Home() {
       isBoss: false,
       encounterType: undefined,
       mechanicLabels: getMonsterMechanicLabels(monster),
-      discovered: defeatedMonsterIds.some(
-        id => id.startsWith("soul-trial-") && id.includes(`-${index}-`)
-      ),
+      discovered: monsterCodexIdentities.has(`soul-trial:${index}`),
     })),
     ...activeSoulTrialBosses.map(boss => ({
       id: `soul-boss-catalog-${boss.level}`,
@@ -3666,8 +3689,8 @@ export default function Home() {
       isBoss: true,
       encounterType: undefined,
       mechanicLabels: getMonsterMechanicLabels(boss),
-      discovered: defeatedMonsterIds.some(
-        id => id.startsWith(`soul-trial-boss-`) && id.endsWith(`-${boss.level}`)
+      discovered: monsterCodexIdentities.has(
+        `soul-trial-boss:${boss.level}`
       ),
     })),
   ];
@@ -4036,7 +4059,11 @@ export default function Home() {
         ? getTimerElapsedSeconds(0, state.runningTimer.startedAt, currentTime)
         : 0),
     streak: state.streak,
-    defeatedMonsters: state.defeatedMonsterIds.length,
+    defeatedMonsters: state.totalMonstersDefeated,
+    distinctDefeatedMonsters: getUniqueDefeatedMonsterCount(
+      defeatedMonsterIds,
+      bosses.map(boss => boss.id)
+    ),
     inventoryItems: state.inventory.length,
     unlockedSkills: battleSpecialSkills.length,
     skillUpgradeLevels: Object.values(state.skillUpgradeLevels).reduce(
@@ -5465,28 +5492,6 @@ export default function Home() {
     state.weeklyStats.reportShownWeekKey,
   ]);
 
-  useEffect(() => {
-    const availableIds = new Set(
-      allAvailableMonsters.map(monster => monster.id)
-    );
-    setState(previous => {
-      const previousDefeated = Array.isArray(previous.defeatedMonsterIds)
-        ? previous.defeatedMonsterIds
-        : [];
-      const nextDefeated = Array.from(
-        new Set(
-          previousDefeated
-            .map(normalizeDailyMonsterId)
-            .filter(id => availableIds.has(id))
-        )
-      );
-      return nextDefeated.length === previousDefeated.length &&
-        nextDefeated.every((id, index) => id === previousDefeated[index])
-        ? previous
-        : { ...previous, defeatedMonsterIds: nextDefeated };
-    });
-  }, [allAvailableMonsters]);
-
   const showToast = (message: string) => setToast(message);
   useEffect(() => {
     if (!state.abilityPointRebalanceNoticePending) return;
@@ -5552,6 +5557,7 @@ export default function Home() {
       abilityLevel: 0,
       abilityAutoGrowthApplied: true,
       defeatedMonsterIds: [],
+      totalMonstersDefeated: 0,
       currentHealth: defaultAbilities.health,
       nextHealthRecoveryAt: 0,
       combatCooldownUntil: 0,
@@ -8841,6 +8847,11 @@ export default function Home() {
           ? previous.inventory
           : [];
         const levelGrowth = getLevelGrowth(previous.jobClass, levelUps);
+        const monsterDefeatRecord = recordMonsterVictory(
+          previousDefeatedMonsterIds,
+          previous.totalMonstersDefeated,
+          monster.id
+        );
         return {
           ...previous,
           currentHealth:
@@ -8858,7 +8869,7 @@ export default function Home() {
             },
             new Date()
           ),
-          defeatedMonsterIds: [...previousDefeatedMonsterIds, monster.id],
+          ...monsterDefeatRecord,
           inventory: lootDrops.length
             ? [...previousInventory, ...lootDrops]
             : previousInventory,
@@ -17191,7 +17202,7 @@ export default function Home() {
                   <div><span>目前 XP</span><strong>{state.totalXp.toLocaleString()}</strong></div>
                   <div><span>金幣</span><strong>{state.coins.toLocaleString()}</strong></div>
                   <div><span>完成任務</span><strong>{achievementContext.completedTasks}</strong></div>
-                  <div><span>擊敗魔物</span><strong>{state.defeatedMonsterIds.length}</strong></div>
+                  <div><span>擊敗魔物</span><strong>{state.totalMonstersDefeated}</strong></div>
                   <div><span>計時分鐘</span><strong>{Math.floor(totalTimerSeconds / 60).toLocaleString()}</strong></div>
                   <div><span>計時 XP</span><strong>{totalTimerXp.toLocaleString()}</strong></div>
                 </div>
