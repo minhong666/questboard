@@ -66,6 +66,40 @@ describe("achievements", () => {
     ).toBe(true);
   });
 
+  it("does not let repeated victories substitute for a third monster species", () => {
+    const achievement = ACHIEVEMENTS.find(item => item.id === "monster-hunter")!;
+    const progress = getAchievementProgress(achievement, {
+      ...context,
+      defeatedMonsters: 100,
+      distinctDefeatedMonsters: 2,
+    });
+    expect(progress).toMatchObject({
+      value: 2,
+      completed: false,
+      label: "2 / 3",
+    });
+  });
+
+  it("uses total victories rather than species count for monster milestones", () => {
+    const achievement = ACHIEVEMENTS.find(
+      item => item.id === "milestone-monsters-10"
+    )!;
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 9,
+        distinctDefeatedMonsters: 10,
+      }).completed
+    ).toBe(false);
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 10,
+        distinctDefeatedMonsters: 1,
+      })
+    ).toMatchObject({ completed: true, label: "10 / 10" });
+  });
+
   it("keeps 45 milestones after removing skill collection milestones", () => {
     expect(ACHIEVEMENTS).toHaveLength(55);
     expect(new Set(ACHIEVEMENTS.map(achievement => achievement.id)).size).toBe(55);

@@ -45,6 +45,33 @@ describe("monster defeat tracking", () => {
     ).toBe("soul-trial-boss:150");
   });
 
+  it("does not merge different daily monster slots into one codex entry", () => {
+    const ids = [
+      "daily-small-2026-12-7-4",
+      "daily-small-2026-12-8-4",
+      "daily-small-2026-12-8-5",
+    ];
+    expect(
+      ids.map(id => getMonsterCodexIdentity(id)).sort()
+    ).toEqual(["daily:4", "daily:4", "daily:5"]);
+    expect(getUniqueDefeatedMonsterCount(ids)).toBe(2);
+  });
+
+  it("uses the longest known boss ID when boss IDs share a prefix", () => {
+    expect(
+      getMonsterCodexIdentity("boss-shadow-king-elite-week-52", [
+        "boss-shadow-king",
+        "boss-shadow-king-elite",
+      ])
+    ).toBe("boss:boss-shadow-king-elite");
+    expect(
+      getMonsterCodexIdentity("boss-shadow-king-week-52", [
+        "boss-shadow-king",
+        "boss-shadow-king-elite",
+      ])
+    ).toBe("boss:boss-shadow-king");
+  });
+
   it("shares codex discoveries across profiles and counts distinct species once", () => {
     const identities = getSharedMonsterCodexIdentities(
       [
