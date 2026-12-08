@@ -119,4 +119,26 @@ describe("monster defeat tracking", () => {
       totalMonstersDefeated: 2,
     });
   });
+
+  it("backfills every legacy victory while deduplicating stored encounter IDs", () => {
+    expect(
+      recordMonsterVictory(
+        [
+          "daily-small-2026-12-7-4-20",
+          "daily-small-2026-12-7-4",
+          "daily-small-2026-12-7-5",
+          null,
+        ],
+        undefined,
+        "daily-small-2026-12-7-6"
+      )
+    ).toEqual({
+      defeatedMonsterIds: [
+        "daily-small-2026-12-7-4",
+        "daily-small-2026-12-7-5",
+        "daily-small-2026-12-7-6",
+      ],
+      totalMonstersDefeated: 4,
+    });
+  });
 });

@@ -1753,6 +1753,8 @@ const bosses: Monster[] = [
   },
 ];
 
+const BOSS_IDS = bosses.map(boss => boss.id);
+
 const defaultAbilities: CharacterAbilities = {
   health: 100,
   strength: 5,
@@ -3493,8 +3495,9 @@ export default function Home() {
       ) ?? -1,
     [boardSlotCount, taskBySlot]
   );
-  const defeatedMonsterIds = normalizeDefeatedMonsterIds(
-    state.defeatedMonsterIds
+  const defeatedMonsterIds = useMemo(
+    () => normalizeDefeatedMonsterIds(state.defeatedMonsterIds),
+    [state.defeatedMonsterIds]
   );
   const inventory = Array.isArray(state.inventory) ? state.inventory : [];
   const getLootCategoryItems = (category: LootCategory) =>
@@ -3635,16 +3638,23 @@ export default function Home() {
         (codexDiscoveredCount / EQUIPMENT_CODEX_TEMPLATES.length) * 100
       )
     : 0;
-  const monsterCodexIdentities = getSharedMonsterCodexIdentities(
-    [
-      ...profiles.map(profile =>
-        profile.id === activeProfileId
-          ? defeatedMonsterIds
-          : profile.state.defeatedMonsterIds
-      ),
-      defeatedMonsterIds,
-    ],
-    bosses.map(boss => boss.id)
+  const defeatedIdsByProfile = useMemo(() => {
+    let activeProfileFound = false;
+    const profileIds = profiles.map(profile => {
+      if (profile.id !== activeProfileId) return profile.state.defeatedMonsterIds;
+      activeProfileFound = true;
+      return defeatedMonsterIds;
+    });
+    if (!activeProfileFound) profileIds.push(defeatedMonsterIds);
+    return profileIds;
+  }, [profiles, activeProfileId, defeatedMonsterIds]);
+  const monsterCodexIdentities = useMemo(
+    () => getSharedMonsterCodexIdentities(defeatedIdsByProfile, BOSS_IDS),
+    [defeatedIdsByProfile]
+  );
+  const distinctDefeatedMonsterCount = useMemo(
+    () => getUniqueDefeatedMonsterCount(defeatedMonsterIds, BOSS_IDS),
+    [defeatedMonsterIds]
   );
   const monsterCodexEntries = [
     ...DAILY_MONSTER_CATALOG.map((monster, index) => ({
@@ -4060,10 +4070,7 @@ export default function Home() {
         : 0),
     streak: state.streak,
     defeatedMonsters: state.totalMonstersDefeated,
-    distinctDefeatedMonsters: getUniqueDefeatedMonsterCount(
-      defeatedMonsterIds,
-      bosses.map(boss => boss.id)
-    ),
+    distinctDefeatedMonsters: distinctDefeatedMonsterCount,
     inventoryItems: state.inventory.length,
     unlockedSkills: battleSpecialSkills.length,
     skillUpgradeLevels: Object.values(state.skillUpgradeLevels).reduce(

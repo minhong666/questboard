@@ -28,28 +28,48 @@ export function recordMonsterVictory(
   totalDefeats: unknown,
   encounterId: string
 ) {
-  const normalizedIds = normalizeDefeatedMonsterIds(defeatedIds);
+  const existingIds = Array.isArray(defeatedIds) ? defeatedIds : [];
+  const normalizedIds: string[] = [];
+  const normalizedIdSet = new Set<string>();
+  let legacyVictoryCount = 0;
+
+  for (const id of existingIds) {
+    if (typeof id !== "string") continue;
+    legacyVictoryCount += 1;
+    if (!id) continue;
+    const normalizedId = normalizeDailyMonsterId(id);
+    if (normalizedIdSet.has(normalizedId)) continue;
+    normalizedIdSet.add(normalizedId);
+    normalizedIds.push(normalizedId);
+  }
+
   const normalizedEncounterId = normalizeDailyMonsterId(encounterId);
+  if (!normalizedIdSet.has(normalizedEncounterId)) {
+    normalizedIdSet.add(normalizedEncounterId);
+    normalizedIds.push(normalizedEncounterId);
+  }
+
+  const normalizedTotal =
+    typeof totalDefeats === "number" && Number.isFinite(totalDefeats)
+      ? normalizeTotalMonsterDefeats(totalDefeats, [])
+      : legacyVictoryCount;
+
   return {
-    defeatedMonsterIds: normalizedIds.includes(normalizedEncounterId)
-      ? normalizedIds
-      : [...normalizedIds, normalizedEncounterId],
-    totalMonstersDefeated:
-      normalizeTotalMonsterDefeats(totalDefeats, defeatedIds) + 1,
+    defeatedMonsterIds: normalizedIds,
+    totalMonstersDefeated: normalizedTotal + 1,
   };
 }
 
-export function getMonsterCodexIdentity(
-  encounterId: string,
-  knownBossIds: readonly string[] = []
+function getMonsterCodexIdentityFromNormalizedId(
+  normalizedId: string,
+  sortedBossIds: readonly string[]
 ) {
-  const normalizedId = normalizeDailyMonsterId(encounterId);
   const dailyMonster = normalizedId.match(/^daily-small-\d+-\d+-\d+-(\d+)$/);
   if (dailyMonster) return `daily:${dailyMonster[1]}`;
 
-  const bossId = [...knownBossIds]
-    .sort((first, second) => second.length - first.length)
-    .find(id => normalizedId === id || normalizedId.startsWith(`${id}-`));
+  const bossId = sortedBossIds.find(
+    id => normalizedId === id || normalizedId.startsWith(`${id}-`)
+  );
   if (bossId) return `boss:${bossId}`;
 
   const soulTrialBoss = normalizedId.match(/^soul-trial-boss-.+-(\d+)$/);
@@ -61,23 +81,41 @@ export function getMonsterCodexIdentity(
   return `encounter:${normalizedId}`;
 }
 
+function sortBossIds(knownBossIds: readonly string[]) {
+  return [...knownBossIds].sort(
+    (first, second) => second.length - first.length
+  );
+}
+
+export function getMonsterCodexIdentity(
+  encounterId: string,
+  knownBossIds: readonly string[] = []
+) {
+  return getMonsterCodexIdentityFromNormalizedId(
+    normalizeDailyMonsterId(encounterId),
+    sortBossIds(knownBossIds)
+  );
+}
+
 export function getSharedMonsterCodexIdentities(
   defeatedIdsByProfile: readonly (readonly string[])[],
   knownBossIds: readonly string[] = []
 ) {
-  return new Set(
-    defeatedIdsByProfile.flatMap(ids =>
-      normalizeDefeatedMonsterIds(ids).map(id =>
-        getMonsterCodexIdentity(id, knownBossIds)
-      )
-    )
-  );
+  const sortedBossIds = sortBossIds(knownBossIds);
+  const identities = new Set<string>();
+
+  for (const profileIds of defeatedIdsByProfile) {
+    for (const id of normalizeDefeatedMonsterIds(profileIds)) {
+      identities.add(getMonsterCodexIdentityFromNormalizedId(id, sortedBossIds));
+    }
+  }
+
+  return identities;
 }
 
 export function getUniqueDefeatedMonsterCount(
   defeatedMonsterIds: readonly string[],
   knownBossIds: readonly string[] = []
 ) {
-  return getSharedMonsterCodexIdentities([defeatedMonsterIds], knownBossIds)
-    .size;
+  return getSharedMonsterCodexIdentities([defeatedMonsterIds], knownBossIds).size;
 }
