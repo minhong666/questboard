@@ -5,7 +5,9 @@ import {
   getAbilityPointCombatGain,
   getAbilityPointBudgetAfterMigration,
   getRebalancedAbilityPointBudget,
+  getInvestedAbilityPointCount,
   getVersion1AbilityPointAttributeGain,
+  getVersion2AbilityPointCombatGain,
 } from "./ability-point-rules";
 import { GAME_RULES } from "./game-rules";
 
@@ -24,10 +26,21 @@ describe("ability point balance rules", () => {
     expect(getVersion1AbilityPointAttributeGain("strength")).toBe(0.5);
     expect(getVersion1AbilityPointAttributeGain("intelligence")).toBe(0.5);
     expect(getAbilityPointCombatGain("critRate")).toBe(0.5);
-    expect(getAbilityPointCombatGain("critRate", "rogue")).toBe(1.5);
+    expect(getAbilityPointCombatGain("critRate", "rogue")).toBe(1);
+    expect(getAbilityPointCombatGain("critDamage", "rogue")).toBe(1.5);
+    expect(getVersion2AbilityPointCombatGain("critRate", "rogue")).toBe(1.5);
     expect(getAbilityPointCombatGain("critRate", "warrior")).toBe(0.5);
     expect(getAbilityPointCombatGain("critDamage")).toBe(1);
+    expect(getAbilityPointCombatGain("critDamage", "warrior")).toBe(1);
     expect(getAbilityPointCombatGain("dodgeRate")).toBe(0.5);
+  });
+
+  it("counts version-two rogue crit-rate investments with their original gain", () => {
+    const legacyCritRate = getVersion2AbilityPointCombatGain("critRate", "rogue");
+    const currentCritRate = getAbilityPointCombatGain("critRate", "rogue");
+
+    expect(getInvestedAbilityPointCount(1.5, 0, legacyCritRate)).toBe(1);
+    expect(getInvestedAbilityPointCount(1.5, 0, currentCritRate)).toBe(2);
   });
 
   it("recalculates a level-50 legacy character to the new level-up budget", () => {
