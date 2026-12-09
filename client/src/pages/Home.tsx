@@ -8884,11 +8884,11 @@ export default function Home() {
           },
           combatStats: {
             ...previous.combatStats,
-            critRate: Math.min(
-              100,
-              previous.combatStats.critRate +
-                (getLevelGrowth(previous.jobClass, levelUps).combat.critRate ??
-                  0)
+            critRate: getNextPlayerCombatStatUpgradeValue(
+              "critRate",
+              previous.combatStats.critRate,
+              levelGrowth.combat.critRate ?? 0,
+              previous.jobClass
             ),
             critDamage:
               previous.combatStats.critDamage +
@@ -11194,9 +11194,11 @@ export default function Home() {
       const levelGrowth = getLevelGrowth(previous.jobClass, levelUps);
       const combatGrowth = levelGrowth.combat;
       const appliedCritRateGrowth =
-        Math.min(
-          100,
-          previous.combatStats.critRate + (combatGrowth.critRate ?? 0)
+        getNextPlayerCombatStatUpgradeValue(
+          "critRate",
+          previous.combatStats.critRate,
+          combatGrowth.critRate ?? 0,
+          previous.jobClass
         ) - previous.combatStats.critRate;
       const appliedCritDamageGrowth = combatGrowth.critDamage ?? 0;
       const weeklyStatsChanges = {

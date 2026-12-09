@@ -42,6 +42,18 @@ describe("player combat stat upgrade caps", () => {
     expect(capPlayerCombatStatUpgradeValue("dodgeRate", 75)).toBe(50);
   });
 
+  it("caps archer and rogue level-up crit growth at 50 percent", () => {
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 49.75, 0.5, "archer")
+    ).toBe(50);
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 49, 1, "rogue")
+    ).toBe(50);
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 50, 1, "rogue")
+    ).toBe(50);
+  });
+
   it("caps total effective dodge after equipment and passive bonuses", () => {
     expect(capEffectiveDodgeRate(38)).toBe(38);
     expect(capEffectiveDodgeRate(100)).toBe(50);
