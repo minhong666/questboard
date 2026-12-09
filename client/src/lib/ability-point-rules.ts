@@ -1,7 +1,7 @@
 import { GAME_RULES } from "./game-rules";
 
 export const LEGACY_ABILITY_POINTS_PER_LEVEL = 5;
-export const ABILITY_POINT_SYSTEM_VERSION = 3;
+export const ABILITY_POINT_SYSTEM_VERSION = 4;
 export const ABILITY_POINT_EFFECTIVENESS =
   GAME_RULES.abilityPoints.combatEffectivenessPercent / 100;
 

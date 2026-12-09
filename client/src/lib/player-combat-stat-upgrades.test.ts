@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
   getEffectiveCombatStatWithBonuses,
@@ -52,6 +53,29 @@ describe("player combat stat upgrade caps", () => {
     expect(
       getNextPlayerCombatStatUpgradeValue("critRate", 50, 1, "rogue")
     ).toBe(50);
+  });
+
+  it("converts crit-rate growth above 50 percent into strength", () => {
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.75, 0.5)).toEqual({
+      critRate: 50,
+      strengthGain: 0.5,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.5, 1)).toEqual({
+      critRate: 50,
+      strengthGain: 1,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(50, 1)).toEqual({
+      critRate: 50,
+      strengthGain: 2,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.5, 2)).toEqual({
+      critRate: 50,
+      strengthGain: 3,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(55, 0.5)).toEqual({
+      critRate: 50,
+      strengthGain: 11,
+    });
   });
 
   it("caps total effective dodge after equipment and passive bonuses", () => {
