@@ -14363,7 +14363,7 @@ export default function Home() {
                               {state.equippedTitleId === achievement.id ? "卸下稱號" : "佩戴稱號"}
                             </button>
                           ) : claimed ? (
-                            <strong>已套用</strong>
+                            <strong>已領取</strong>
                           ) : progress.completed ? (
                             <button
                               type="button"
