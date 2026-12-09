@@ -13136,7 +13136,7 @@ export default function Home() {
                 <div className="combat-stats-row">
                   <div className="combat-stats-label">
                     <span>戰鬥屬性</span>
-                    <small>一般升級效果依 50% 效益計算；刺客暴擊率每點 +1.5%</small>
+                    <small>一般升級效果依 50% 效益計算；刺客暴擊率每點 +1%，暴擊傷害每點 +1.5%</small>
                   </div>
                   <div className="combat-stat">
                     <span>暴擊率</span>
@@ -13168,7 +13168,7 @@ export default function Home() {
                     <span>暴擊傷害</span>
                     <strong>{effectiveCombatStats.critDamage}%</strong>
                     <small>
-                      升級值 {combatStats.critDamage}% / {getPlayerCombatStatUpgradeCap("critDamage", state.jobClass)}% · +1%／點
+                      升級值 {combatStats.critDamage}% / {getPlayerCombatStatUpgradeCap("critDamage", state.jobClass)}% · +{getAbilityPointCombatGain("critDamage", state.jobClass)}%／點
                     </small>
                     <button
                       className="combat-stat-upgrade"
@@ -13180,9 +13180,9 @@ export default function Home() {
                       onClick={() =>
                         upgradeCombatStat("critDamage", "暴擊傷害")
                       }
-                      aria-label="升級暴擊傷害，增加1%"
+                      aria-label={`升級暴擊傷害，增加${getAbilityPointCombatGain("critDamage", state.jobClass)}%`}
                     >
-                      ＋1
+                      ＋{getAbilityPointCombatGain("critDamage", state.jobClass)}
                     </button>
                   </div>
                   <div className="combat-stat">
