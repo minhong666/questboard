@@ -12121,7 +12121,7 @@ export default function Home() {
       : "";
     const permanentStatReward = hasGlobalStatBonus
       ? globalStatBonusAlreadyClaimed
-        ? "四項屬性永久各 +1（全域已領取）"
+        ? "永久屬性加成此前已全域領取；本次只領取此存檔的一般獎勵"
         : "四項屬性永久各 +1（全域一次）"
       : "";
     const resourceRewards = [
