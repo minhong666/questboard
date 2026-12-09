@@ -93,9 +93,11 @@ import {
   getAbilityPointAttributeGain,
   getAbilityPointBudgetAfterMigration,
   getAbilityPointCombatGain,
+  getInvestedAbilityPointCount,
   getLegacyAbilityPointAttributeGain,
   getLegacyAbilityPointCombatGain,
   getVersion1AbilityPointAttributeGain,
+  getVersion2AbilityPointCombatGain,
   type AbilityPointAttribute,
   type AbilityPointCombatStat,
 } from "../lib/ability-point-rules";
@@ -2024,7 +2026,7 @@ function getAbilityResetBaseline(jobClass: JobClass, abilityLevel: number) {
 
 function getUsedAbilityPointCount(
   state: AppState,
-  rules: "current" | "version1" | "legacy" = "current"
+  rules: "current" | "version1" | "version2" | "legacy" = "current"
 ) {
   const baseline = getAbilityResetBaseline(state.jobClass, state.abilityLevel);
   const getAttributeGain = (key: AbilityPointAttribute) =>
@@ -2039,14 +2041,12 @@ function getUsedAbilityPointCount(
     defense: getAttributeGain("defense"),
     intelligence: getAttributeGain("intelligence"),
   };
-  const countInvestedPoints = (value: number, base: number, gain: number) =>
-    Math.max(0, Math.ceil((value - base) / gain - 1e-8));
   const attributePoints = (
     Object.keys(abilityPointGains) as AbilityPointAttribute[]
   ).reduce(
     (total, key) =>
       total +
-      countInvestedPoints(
+      getInvestedAbilityPointCount(
         state.abilities[key],
         baseline.abilities[key],
         abilityPointGains[key]
@@ -2064,10 +2064,12 @@ function getUsedAbilityPointCount(
       const gain =
         rules === "legacy"
           ? getLegacyAbilityPointCombatGain(key)
-          : getAbilityPointCombatGain(key, state.jobClass);
+          : rules === "current"
+            ? getAbilityPointCombatGain(key, state.jobClass)
+            : getVersion2AbilityPointCombatGain(key, state.jobClass);
       return (
         total +
-        countInvestedPoints(
+        getInvestedAbilityPointCount(
           state.combatStats[key] ?? 0,
           baseline.combatStats[key] ?? 0,
           gain
@@ -2099,7 +2101,11 @@ function migrateAbilityPointSystem(state: AppState): AppState {
   );
   const spentPointsBeforeMigration = getUsedAbilityPointCount(
     stateAtCurrentLevel,
-    previousRulesVersion >= 1 ? "version1" : "legacy"
+    previousRulesVersion >= 2
+      ? "version2"
+      : previousRulesVersion >= 1
+        ? "version1"
+        : "legacy"
   );
   const abilityPoints = getAbilityPointBudgetAfterMigration({
     previousRulesVersion,

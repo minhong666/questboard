@@ -1,7 +1,7 @@
 import { GAME_RULES } from "./game-rules";
 
 export const LEGACY_ABILITY_POINTS_PER_LEVEL = 5;
-export const ABILITY_POINT_SYSTEM_VERSION = 2;
+export const ABILITY_POINT_SYSTEM_VERSION = 3;
 export const ABILITY_POINT_EFFECTIVENESS =
   GAME_RULES.abilityPoints.combatEffectivenessPercent / 100;
 
@@ -53,6 +53,23 @@ export function getAbilityPointCombatGain(
     if (key === "critDamage") return 1.5;
   }
   return LEGACY_COMBAT_GAIN[key] * ABILITY_POINT_EFFECTIVENESS;
+}
+
+/** Combat gain used by saves created before ability-point rules version 3. */
+export function getVersion2AbilityPointCombatGain(
+  key: AbilityPointCombatStat,
+  jobClass?: "warrior" | "archer" | "mage" | "rogue"
+) {
+  if (key === "critRate" && jobClass === "rogue") return 1.5;
+  return LEGACY_COMBAT_GAIN[key] * ABILITY_POINT_EFFECTIVENESS;
+}
+
+export function getInvestedAbilityPointCount(
+  value: number,
+  base: number,
+  gain: number
+) {
+  return Math.max(0, Math.ceil((value - base) / gain - 1e-8));
 }
 
 export function getLegacyAbilityPointAttributeGain(key: AbilityPointAttribute) {
