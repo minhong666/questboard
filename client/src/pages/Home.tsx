@@ -93,9 +93,11 @@ import {
   getAbilityPointAttributeGain,
   getAbilityPointBudgetAfterMigration,
   getAbilityPointCombatGain,
+  getInvestedAbilityPointCount,
   getLegacyAbilityPointAttributeGain,
   getLegacyAbilityPointCombatGain,
   getVersion1AbilityPointAttributeGain,
+  getVersion2AbilityPointCombatGain,
   type AbilityPointAttribute,
   type AbilityPointCombatStat,
 } from "../lib/ability-point-rules";
@@ -111,6 +113,7 @@ import {
   getCappedDamageReductionMultiplier,
 } from "../lib/combat-damage-modifiers";
 import {
+  applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
   getEffectiveCombatStatWithBonuses,
@@ -1957,14 +1960,39 @@ function getLevelGrowth(jobClass: JobClass, levelUps: number): LevelGrowth {
   return growth;
 }
 
+function getLevelGrowthWithCritRateOverflow(
+  jobClass: JobClass,
+  levelUps: number,
+  currentCritRate: number
+): LevelGrowth {
+  const growth = getLevelGrowth(jobClass, levelUps);
+  const critRateGrowth = growth.combat.critRate ?? 0;
+  if (critRateGrowth <= 0) return growth;
+
+  const upgradedCritRate = applyCritRateUpgradeWithStrengthOverflow(
+    currentCritRate,
+    critRateGrowth
+  );
+  return {
+    abilities: {
+      ...growth.abilities,
+      strength: growth.abilities.strength + upgradedCritRate.strengthGain,
+    },
+    combat: {
+      ...growth.combat,
+      critRate: upgradedCritRate.critRate - currentCritRate,
+    },
+  };
+}
+
 function formatLevelGrowth(
   jobClass: JobClass,
   levelUps: number,
   currentCombatStats: CombatStats = defaultCombatStats
 ) {
-  const growth = getLevelGrowth(jobClass, levelUps);
-  const currentCritRate = capPlayerCombatStatUpgradeValue(
-    "critRate",
+  const growth = getLevelGrowthWithCritRateOverflow(
+    jobClass,
+    levelUps,
     currentCombatStats.critRate
   );
   const currentCritDamage = capPlayerCombatStatUpgradeValue(
@@ -1972,11 +2000,7 @@ function formatLevelGrowth(
     currentCombatStats.critDamage,
     jobClass
   );
-  const actualCritRateGrowth =
-    capPlayerCombatStatUpgradeValue(
-      "critRate",
-      currentCritRate + (growth.combat.critRate ?? 0)
-    ) - currentCritRate;
+  const actualCritRateGrowth = Math.max(0, growth.combat.critRate ?? 0);
   const actualCritDamageGrowth =
     capPlayerCombatStatUpgradeValue(
       "critDamage",
@@ -1996,8 +2020,20 @@ function formatLevelGrowth(
   return parts.join("、");
 }
 
-function getAbilityResetBaseline(jobClass: JobClass, abilityLevel: number) {
-  const growth = getLevelGrowth(jobClass, Math.max(0, abilityLevel - 1));
+function getAbilityResetBaseline(
+  jobClass: JobClass,
+  abilityLevel: number,
+  rules: "current" | "version2" | "version3" = "current"
+) {
+  const levelUps = Math.max(0, abilityLevel - 1);
+  const growth =
+    rules === "current"
+      ? getLevelGrowthWithCritRateOverflow(
+          jobClass,
+          levelUps,
+          defaultCombatStats.critRate
+        )
+      : getLevelGrowth(jobClass, levelUps);
   return {
     abilities: {
       health: defaultAbilities.health + growth.abilities.health,
@@ -2007,10 +2043,16 @@ function getAbilityResetBaseline(jobClass: JobClass, abilityLevel: number) {
     },
     combatStats: {
       ...defaultCombatStats,
-      critRate: capPlayerCombatStatUpgradeValue(
-        "critRate",
-        defaultCombatStats.critRate + (growth.combat.critRate ?? 0)
-      ),
+      critRate:
+        rules === "version2"
+          ? Math.min(
+              100,
+              defaultCombatStats.critRate + (growth.combat.critRate ?? 0)
+            )
+          : capPlayerCombatStatUpgradeValue(
+              "critRate",
+              defaultCombatStats.critRate + (growth.combat.critRate ?? 0)
+            ),
       critDamage: capPlayerCombatStatUpgradeValue(
         "critDamage",
         defaultCombatStats.critDamage + (growth.combat.critDamage ?? 0),
@@ -2024,9 +2066,18 @@ function getAbilityResetBaseline(jobClass: JobClass, abilityLevel: number) {
 
 function getUsedAbilityPointCount(
   state: AppState,
-  rules: "current" | "version1" | "legacy" = "current"
+  rules: "current" | "version1" | "version2" | "version3" | "legacy" =
+    "current"
 ) {
-  const baseline = getAbilityResetBaseline(state.jobClass, state.abilityLevel);
+  const baseline = getAbilityResetBaseline(
+    state.jobClass,
+    state.abilityLevel,
+    rules === "current"
+      ? "current"
+      : rules === "version3"
+        ? "version3"
+        : "version2"
+  );
   const getAttributeGain = (key: AbilityPointAttribute) =>
     rules === "legacy"
       ? getLegacyAbilityPointAttributeGain(key)
@@ -2039,14 +2090,12 @@ function getUsedAbilityPointCount(
     defense: getAttributeGain("defense"),
     intelligence: getAttributeGain("intelligence"),
   };
-  const countInvestedPoints = (value: number, base: number, gain: number) =>
-    Math.max(0, Math.ceil((value - base) / gain - 1e-8));
   const attributePoints = (
     Object.keys(abilityPointGains) as AbilityPointAttribute[]
   ).reduce(
     (total, key) =>
       total +
-      countInvestedPoints(
+      getInvestedAbilityPointCount(
         state.abilities[key],
         baseline.abilities[key],
         abilityPointGains[key]
@@ -2064,10 +2113,12 @@ function getUsedAbilityPointCount(
       const gain =
         rules === "legacy"
           ? getLegacyAbilityPointCombatGain(key)
-          : getAbilityPointCombatGain(key, state.jobClass);
+          : rules === "current"
+            ? getAbilityPointCombatGain(key, state.jobClass)
+            : getVersion2AbilityPointCombatGain(key, state.jobClass);
       return (
         total +
-        countInvestedPoints(
+        getInvestedAbilityPointCount(
           state.combatStats[key] ?? 0,
           baseline.combatStats[key] ?? 0,
           gain
@@ -2099,7 +2150,13 @@ function migrateAbilityPointSystem(state: AppState): AppState {
   );
   const spentPointsBeforeMigration = getUsedAbilityPointCount(
     stateAtCurrentLevel,
-    previousRulesVersion >= 1 ? "version1" : "legacy"
+    previousRulesVersion >= 3
+      ? "version3"
+      : previousRulesVersion >= 2
+        ? "version2"
+        : previousRulesVersion >= 1
+          ? "version1"
+          : "legacy"
   );
   const abilityPoints = getAbilityPointBudgetAfterMigration({
     previousRulesVersion,
@@ -2131,7 +2188,11 @@ function applyExperienceToState(state: AppState, xpDelta: number): AppState {
   const nextTotalXp = state.totalXp + safeXpDelta;
   const nextLevel = getPlayerLevelStats(nextTotalXp).level;
   const levelUps = Math.max(0, nextLevel - state.abilityLevel);
-  const growth = getLevelGrowth(state.jobClass, levelUps);
+  const growth = getLevelGrowthWithCritRateOverflow(
+    state.jobClass,
+    levelUps,
+    state.combatStats.critRate
+  );
   const weeklyStats = addWeeklyStats(
     state.weeklyStats,
     {
@@ -2158,10 +2219,7 @@ function applyExperienceToState(state: AppState, xpDelta: number): AppState {
     },
     combatStats: {
       ...state.combatStats,
-      critRate: capPlayerCombatStatUpgradeValue(
-        "critRate",
-        state.combatStats.critRate + (growth.combat.critRate ?? 0)
-      ),
+      critRate: state.combatStats.critRate + (growth.combat.critRate ?? 0),
       critDamage: capPlayerCombatStatUpgradeValue(
         "critDamage",
         state.combatStats.critDamage + (growth.combat.critDamage ?? 0),
@@ -8840,7 +8898,11 @@ export default function Home() {
         const previousInventory = Array.isArray(previous.inventory)
           ? previous.inventory
           : [];
-        const levelGrowth = getLevelGrowth(previous.jobClass, levelUps);
+        const levelGrowth = getLevelGrowthWithCritRateOverflow(
+          previous.jobClass,
+          levelUps,
+          previous.combatStats.critRate
+        );
         return {
           ...previous,
           currentHealth:
@@ -8878,12 +8940,9 @@ export default function Home() {
           },
           combatStats: {
             ...previous.combatStats,
-            critRate: Math.min(
-              100,
+            critRate:
               previous.combatStats.critRate +
-                (getLevelGrowth(previous.jobClass, levelUps).combat.critRate ??
-                  0)
-            ),
+              (levelGrowth.combat.critRate ?? 0),
             critDamage:
               previous.combatStats.critDamage +
               (getLevelGrowth(previous.jobClass, levelUps).combat.critDamage ??
@@ -11185,13 +11244,13 @@ export default function Home() {
         .every(item => item.completed);
       const allTasksBonus =
         nextCompleted && allTasksCompleted && !previous.allTasksBonusClaimed;
-      const levelGrowth = getLevelGrowth(previous.jobClass, levelUps);
+      const levelGrowth = getLevelGrowthWithCritRateOverflow(
+        previous.jobClass,
+        levelUps,
+        previous.combatStats.critRate
+      );
       const combatGrowth = levelGrowth.combat;
-      const appliedCritRateGrowth =
-        Math.min(
-          100,
-          previous.combatStats.critRate + (combatGrowth.critRate ?? 0)
-        ) - previous.combatStats.critRate;
+      const appliedCritRateGrowth = combatGrowth.critRate ?? 0;
       const appliedCritDamageGrowth = combatGrowth.critDamage ?? 0;
       const weeklyStatsChanges = {
         tasksCompleted: 1,

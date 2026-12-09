@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
   getEffectiveCombatStatWithBonuses,
@@ -40,6 +41,41 @@ describe("player combat stat upgrade caps", () => {
     expect(capPlayerCombatStatUpgradeValue("critRate", 72)).toBe(50);
     expect(capPlayerCombatStatUpgradeValue("critDamage", 240)).toBe(200);
     expect(capPlayerCombatStatUpgradeValue("dodgeRate", 75)).toBe(50);
+  });
+
+  it("caps archer and rogue level-up crit growth at 50 percent", () => {
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 49.75, 0.5, "archer")
+    ).toBe(50);
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 49, 1, "rogue")
+    ).toBe(50);
+    expect(
+      getNextPlayerCombatStatUpgradeValue("critRate", 50, 1, "rogue")
+    ).toBe(50);
+  });
+
+  it("converts crit-rate growth above 50 percent into strength", () => {
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.75, 0.5)).toEqual({
+      critRate: 50,
+      strengthGain: 0.5,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.5, 1)).toEqual({
+      critRate: 50,
+      strengthGain: 1,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(50, 1)).toEqual({
+      critRate: 50,
+      strengthGain: 2,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(49.5, 2)).toEqual({
+      critRate: 50,
+      strengthGain: 3,
+    });
+    expect(applyCritRateUpgradeWithStrengthOverflow(55, 0.5)).toEqual({
+      critRate: 50,
+      strengthGain: 11,
+    });
   });
 
   it("caps total effective dodge after equipment and passive bonuses", () => {

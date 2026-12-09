@@ -7,6 +7,7 @@ export const PLAYER_COMBAT_STAT_UPGRADE_CAPS = {
 export type PlayerCombatJobClass = "warrior" | "archer" | "mage" | "rogue";
 
 export const MAX_EFFECTIVE_DODGE_RATE_PERCENT = 50;
+export const CRIT_RATE_OVERFLOW_PERCENT_PER_STRENGTH = 0.5;
 
 export function getPlayerCombatStatUpgradeCap(
   stat: PlayerCombatStatUpgradeKey,
@@ -46,6 +47,27 @@ export function getNextPlayerCombatStatUpgradeValue(
     current + safeIncrement,
     jobClass
   );
+}
+
+export function applyCritRateUpgradeWithStrengthOverflow(
+  currentCritRate: number,
+  critRateGrowth: number
+) {
+  const current = Number.isFinite(currentCritRate)
+    ? Math.max(0, currentCritRate)
+    : 0;
+  const growth = Number.isFinite(critRateGrowth)
+    ? Math.max(0, critRateGrowth)
+    : 0;
+  const uncappedCritRate = current + growth;
+  const critRateCap = getPlayerCombatStatUpgradeCap("critRate");
+  const overflowCritRate = Math.max(0, uncappedCritRate - critRateCap);
+
+  return {
+    critRate: Math.min(critRateCap, uncappedCritRate),
+    strengthGain:
+      overflowCritRate / CRIT_RATE_OVERFLOW_PERCENT_PER_STRENGTH,
+  };
 }
 
 export function getEffectiveCombatStatWithBonuses(
