@@ -16,6 +16,7 @@ describe("achievements", () => {
     timerSeconds: 3600,
     streak: 7,
     defeatedMonsters: 3,
+    distinctDefeatedMonsters: 3,
     inventoryItems: 4,
     unlockedSkills: 2,
     skillUpgradeLevels: 0,
@@ -45,6 +46,58 @@ describe("achievements", () => {
     const progress = getAchievementProgress(achievement, context);
     expect(progress.label).toBe("2 / 4");
     expect(progress.completed).toBe(false);
+  });
+
+  it("requires three different monster species for the monster hunter achievement", () => {
+    const achievement = ACHIEVEMENTS.find(item => item.id === "monster-hunter")!;
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 10,
+        distinctDefeatedMonsters: 1,
+      }).completed
+    ).toBe(false);
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 3,
+        distinctDefeatedMonsters: 3,
+      }).completed
+    ).toBe(true);
+  });
+
+  it("does not let repeated victories substitute for a third monster species", () => {
+    const achievement = ACHIEVEMENTS.find(item => item.id === "monster-hunter")!;
+    const progress = getAchievementProgress(achievement, {
+      ...context,
+      defeatedMonsters: 100,
+      distinctDefeatedMonsters: 2,
+    });
+    expect(progress).toMatchObject({
+      value: 2,
+      completed: false,
+      label: "2 / 3",
+    });
+  });
+
+  it("uses total victories rather than species count for monster milestones", () => {
+    const achievement = ACHIEVEMENTS.find(
+      item => item.id === "milestone-monsters-10"
+    )!;
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 9,
+        distinctDefeatedMonsters: 10,
+      }).completed
+    ).toBe(false);
+    expect(
+      getAchievementProgress(achievement, {
+        ...context,
+        defeatedMonsters: 10,
+        distinctDefeatedMonsters: 1,
+      })
+    ).toMatchObject({ completed: true, label: "10 / 10" });
   });
 
   it("keeps 45 milestones after removing skill collection milestones", () => {
