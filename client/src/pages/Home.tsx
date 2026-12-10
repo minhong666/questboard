@@ -116,6 +116,7 @@ import {
   applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
+  getCappedPlayerCombatStatUpgradeGrowth,
   getEffectiveCombatStatWithBonuses,
   getNextPlayerCombatStatUpgradeValue,
   getPlayerCombatStatUpgradeCap,
@@ -1967,18 +1968,25 @@ function getLevelGrowth(jobClass: JobClass, levelUps: number): LevelGrowth {
   return growth;
 }
 
-function getLevelGrowthWithCritRateOverflow(
+function getLevelGrowthWithCombatStatCaps(
   jobClass: JobClass,
   levelUps: number,
-  currentCritRate: number
+  currentCombatStats: CombatStats
 ): LevelGrowth {
   const growth = getLevelGrowth(jobClass, levelUps);
   const critRateGrowth = growth.combat.critRate ?? 0;
-  if (critRateGrowth <= 0) return growth;
-
-  const upgradedCritRate = applyCritRateUpgradeWithStrengthOverflow(
-    currentCritRate,
-    critRateGrowth
+  const upgradedCritRate =
+    critRateGrowth > 0
+      ? applyCritRateUpgradeWithStrengthOverflow(
+          currentCombatStats.critRate,
+          critRateGrowth
+        )
+      : { critRate: currentCombatStats.critRate, strengthGain: 0 };
+  const critDamageGrowth = getCappedPlayerCombatStatUpgradeGrowth(
+    "critDamage",
+    currentCombatStats.critDamage,
+    growth.combat.critDamage ?? 0,
+    jobClass
   );
   return {
     abilities: {
@@ -1987,7 +1995,8 @@ function getLevelGrowthWithCritRateOverflow(
     },
     combat: {
       ...growth.combat,
-      critRate: upgradedCritRate.critRate - currentCritRate,
+      critRate: upgradedCritRate.critRate - currentCombatStats.critRate,
+      critDamage: critDamageGrowth,
     },
   };
 }
@@ -1997,10 +2006,10 @@ function formatLevelGrowth(
   levelUps: number,
   currentCombatStats: CombatStats = defaultCombatStats
 ) {
-  const growth = getLevelGrowthWithCritRateOverflow(
+  const growth = getLevelGrowthWithCombatStatCaps(
     jobClass,
     levelUps,
-    currentCombatStats.critRate
+    currentCombatStats
   );
   const currentCritDamage = capPlayerCombatStatUpgradeValue(
     "critDamage",
@@ -2035,10 +2044,10 @@ function getAbilityResetBaseline(
   const levelUps = Math.max(0, abilityLevel - 1);
   const growth =
     rules === "current"
-      ? getLevelGrowthWithCritRateOverflow(
+      ? getLevelGrowthWithCombatStatCaps(
           jobClass,
           levelUps,
-          defaultCombatStats.critRate
+          defaultCombatStats
         )
       : getLevelGrowth(jobClass, levelUps);
   return {
@@ -2195,10 +2204,10 @@ function applyExperienceToState(state: AppState, xpDelta: number): AppState {
   const nextTotalXp = state.totalXp + safeXpDelta;
   const nextLevel = getPlayerLevelStats(nextTotalXp).level;
   const levelUps = Math.max(0, nextLevel - state.abilityLevel);
-  const growth = getLevelGrowthWithCritRateOverflow(
+  const growth = getLevelGrowthWithCombatStatCaps(
     state.jobClass,
     levelUps,
-    state.combatStats.critRate
+    state.combatStats
   );
   const weeklyStats = addWeeklyStats(
     state.weeklyStats,
@@ -3922,7 +3931,12 @@ export default function Home() {
       active: true,
       name: "蒼龍天命套裝",
       pieceCount: set.equippedCount >= 4 ? 4 : 2,
-      description: `${set.equippedCount >= 2 ? "2 件【龍脊加護】：生命、力量、防禦、智力提升 5%。" : ""}${set.equippedCount >= 4 ? " 4 件【原初聖龍】：生命、力量、防禦、智力提升 8%；每項能力各有 3 次獨立 15% 機率額外提升 8%，成功加成持續至戰鬥結束。" : ""}`,
+      description:
+        set.equippedCount >= 4
+          ? "4 件【原初聖龍】（取代 2 件效果）：生命、力量、防禦、智力提升 8%；每項能力各有 3 次獨立 15% 機率額外提升 8%，成功加成持續至戰鬥結束。"
+          : set.equippedCount >= 2
+            ? "2 件【龍脊加護】：生命、力量、防禦、智力提升 5%。"
+            : "",
     })),
     {
       active: activeLegendarySetBonuses.mountain,
@@ -8911,10 +8925,10 @@ export default function Home() {
         const previousInventory = Array.isArray(previous.inventory)
           ? previous.inventory
           : [];
-        const levelGrowth = getLevelGrowthWithCritRateOverflow(
+        const levelGrowth = getLevelGrowthWithCombatStatCaps(
           previous.jobClass,
           levelUps,
-          previous.combatStats.critRate
+          previous.combatStats
         );
         const monsterDefeatRecord = recordMonsterVictory(
           previousDefeatedMonsterIds,
@@ -8963,8 +8977,7 @@ export default function Home() {
               (levelGrowth.combat.critRate ?? 0),
             critDamage:
               previous.combatStats.critDamage +
-              (getLevelGrowth(previous.jobClass, levelUps).combat.critDamage ??
-                0),
+              (levelGrowth.combat.critDamage ?? 0),
           },
         };
       });
@@ -11262,10 +11275,10 @@ export default function Home() {
         .every(item => item.completed);
       const allTasksBonus =
         nextCompleted && allTasksCompleted && !previous.allTasksBonusClaimed;
-      const levelGrowth = getLevelGrowthWithCritRateOverflow(
+      const levelGrowth = getLevelGrowthWithCombatStatCaps(
         previous.jobClass,
         levelUps,
-        previous.combatStats.critRate
+        previous.combatStats
       );
       const combatGrowth = levelGrowth.combat;
       const appliedCritRateGrowth = combatGrowth.critRate ?? 0;
@@ -13399,7 +13412,7 @@ export default function Home() {
                   <span className="mini-kicker">CURRENT PROGRESS</span>
                   <strong>
                     {state.jobClass === "rogue"
-                      ? `暴擊率 ${skillAttributeValue.toFixed(1)}%`
+                      ? `暴擊傷害 ${skillAttributeValue.toFixed(1)}%`
                       : `基礎${skillAttributeName} ${skillAttributeValue} 點`}
                   </strong>
                 </div>

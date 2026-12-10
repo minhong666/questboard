@@ -302,6 +302,9 @@ describe("legendary legging abilities", () => {
       galeNextAttackBonusPercentStrength: 30,
     });
     expect(
+      getEquipmentSpecialAbility("疾風劍聖護腿", "傳說")?.description
+    ).toContain("自身力量 30%");
+    expect(
       getEquipmentSpecialAbility("影月護腿", "傳說")?.effects
     ).toMatchObject({
       shadowmoonDodgeRateBonusAtBattleStartPercent: 10,
@@ -1224,12 +1227,18 @@ describe("astral sage set energy", () => {
 });
 
 describe("Azure Dragon set ability bonuses", () => {
-  it("applies the two-piece base bonus and four independent sets of three proc rolls", () => {
+  it("uses the four-piece bonus instead of stacking it with the two-piece bonus", () => {
     expect(resolveAzureDragonSetAbilityBonusPercent(true, false)).toEqual({
       health: 5,
       strength: 5,
       defense: 5,
       intelligence: 5,
+    });
+    expect(resolveAzureDragonSetAbilityBonusPercent(true, true)).toEqual({
+      health: 8,
+      strength: 8,
+      defense: 8,
+      intelligence: 8,
     });
     expect(
       resolveAzureDragonSetAbilityBonusPercent(false, true, [
@@ -1239,10 +1248,10 @@ describe("Azure Dragon set ability bonuses", () => {
         [0.16, 0.1, 0.3],
       ])
     ).toEqual({
-      health: 29,
-      strength: 13,
-      defense: 29,
-      intelligence: 21,
+      health: 24,
+      strength: 8,
+      defense: 24,
+      intelligence: 16,
     });
     expect(resolveAzureDragonSetAbilityBonusPercent(false, false)).toEqual({
       health: 0,

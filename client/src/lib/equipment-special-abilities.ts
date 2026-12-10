@@ -490,9 +490,7 @@ export function resolveAzureDragonSetAbilityBonusPercent(
   fourPieceActive: boolean,
   procRolls: number[][] = []
 ): AzureDragonSetAbilityBonusPercent {
-  const baseBonusPercent =
-    (twoPieceActive || fourPieceActive ? 5 : 0) +
-    (fourPieceActive ? 8 : 0);
+  const baseBonusPercent = fourPieceActive ? 8 : twoPieceActive ? 5 : 0;
   const stats = ["health", "strength", "defense", "intelligence"] as const;
   return Object.fromEntries(
     stats.map((stat, index) => {
@@ -623,7 +621,7 @@ const legendaryAbilities: Partial<
   "gale-leggings": {
     id: "gale-leggings",
     name: "疾風追擊",
-    description: "成功閃避後，下一次物理攻擊附加相當於自身力量 120% 的傷害。",
+    description: "成功閃避後，下一次物理攻擊附加相當於自身力量 30% 的傷害。",
     effects: { galeNextAttackBonusPercentStrength: 30 },
   },
   "shadowmoon-leggings": {
