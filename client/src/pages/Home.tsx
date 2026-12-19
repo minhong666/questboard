@@ -113,6 +113,16 @@ import {
   getCappedDamageReductionMultiplier,
 } from "../lib/combat-damage-modifiers";
 import {
+  applyFinalBossDamageModifiers,
+  FINAL_BOSS_DODGE_VULNERABILITY_PERCENT,
+  FINAL_BOSS_ID,
+  FINAL_BOSS_REST_DAMAGE_REDUCTION_PERCENT,
+  getFinalBossAttacksSinceRestAfterTurn,
+  getFinalBossDamageVulnerabilityTurnsAfterTurn,
+  getFinalBossRestHealing,
+  isFinalBossResting,
+} from "../lib/final-boss-combat";
+import {
   applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
@@ -418,6 +428,8 @@ type BattleState = {
   playerHealth: number;
   monsterHealth: number;
   turn: number;
+  finalBossAttacksSinceRest?: number;
+  finalBossDamageVulnerabilityTurnsRemaining?: number;
   logs: string[];
   damageDealt: number;
   damageTaken: number;
@@ -1705,18 +1717,18 @@ const bosses: Monster[] = [
     id: "boss-final",
     name: "最終魔王",
     description:
-      "站在所有區域盡頭的終焉支配者，只有完成最後試煉的冒險者才能挑戰。",
+      "站在所有區域盡頭的終焉支配者，只有完成最後試煉的冒險者才能挑戰。每攻擊兩回合後休整一回合；休整期間受到傷害降低 50%，並於回合結束恢復最大生命值 5%。成功閃避牠的攻擊後，牠下回合受到的傷害提高 30%。",
     level: 200,
-    health: 50000,
+    health: 35000,
     reward: 6000,
-    damage: 3000,
-    defense: 3000,
+    damage: 2200,
+    defense: 2200,
     intelligence: 600,
-    critRate: 50,
-    critDamage: 250,
+    critRate: 30,
+    critDamage: 225,
     dodgeRate: 0,
-    physicalResistancePercent: 30,
-    magicResistancePercent: 30,
+    physicalResistancePercent: 20,
+    magicResistancePercent: 20,
     risk: "終焉風險",
     requirements: {
       health: 1800,
@@ -5941,6 +5953,8 @@ export default function Home() {
         ? groupMembers.reduce((total, member) => total + member.maxHealth, 0)
         : monster.health,
       turn: 1,
+      finalBossAttacksSinceRest: 0,
+      finalBossDamageVulnerabilityTurnsRemaining: 0,
       logs: [
         `你與${monster.name}遭遇了！選擇「進行回合」開始攻擊。`,
         ...(!isSoulTrialMonster && azureDragonTwoPieceActive
@@ -6401,6 +6415,11 @@ export default function Home() {
     ]);
     const nextActiveBuff = combineBattleBuffs(nextActiveBuffLayers);
     const monster = activeBattleMonster;
+    const isFinalBoss = monster.id === FINAL_BOSS_ID;
+    const finalBossRestingThisTurn =
+      isFinalBoss && isFinalBossResting(battle.finalBossAttacksSinceRest ?? 0);
+    const finalBossDamageVulnerabilityActive =
+      isFinalBoss && (battle.finalBossDamageVulnerabilityTurnsRemaining ?? 0) > 0;
     const targetGroupMember =
       battle.groupMembers?.find(
         member =>
@@ -8339,11 +8358,16 @@ export default function Home() {
       );
       dawnWardenSanctuaryTargetsHit = dawnWardenSanctuaryDamageApplied > 0 ? 1 : 0;
     }
-    const appliedDamage =
+    const rawAppliedDamage =
       primaryAppliedDamage +
       weaponAreaDamageApplied +
       starCreationDamageApplied +
       dawnWardenSanctuaryDamageApplied;
+    const appliedDamage = applyFinalBossDamageModifiers(
+      rawAppliedDamage,
+      finalBossRestingThisTurn,
+      finalBossDamageVulnerabilityActive
+    );
     const hunterFangKillTriggered = Boolean(
       amuletAbility?.id === "hunter-king-fang" &&
         (nextGroupMembers
@@ -8363,10 +8387,19 @@ export default function Home() {
         }
       }
     }
-    const actualDamageDealt = groupDamageResult
+    const rawActualDamageDealt = groupDamageResult
       ? Math.min(damageDealt, primaryAppliedDamage)
       : damageDealt;
-    const actualStatusDamage = primaryAppliedDamage - actualDamageDealt;
+    const actualDamageDealt = applyFinalBossDamageModifiers(
+      rawActualDamageDealt,
+      finalBossRestingThisTurn,
+      finalBossDamageVulnerabilityActive
+    );
+    const actualStatusDamage = applyFinalBossDamageModifiers(
+      Math.max(0, primaryAppliedDamage - rawActualDamageDealt),
+      finalBossRestingThisTurn,
+      finalBossDamageVulnerabilityActive
+    );
     const nextTargetMonsterMemberId =
       nextGroupMembers?.find(
         member =>
@@ -8727,7 +8760,19 @@ export default function Home() {
         : selectedSkill
           ? `「${selectedSkill.name}」`
           : "攻擊";
-    const monsterHealth = Math.max(0, battle.monsterHealth - appliedDamage);
+    const monsterHealthAfterPlayerDamage = Math.max(
+      0,
+      battle.monsterHealth - appliedDamage
+    );
+    const finalBossRestHealing = getFinalBossRestHealing(
+      monsterHealthAfterPlayerDamage,
+      monster.health,
+      finalBossRestingThisTurn
+    );
+    const monsterHealth = Math.min(
+      monster.health,
+      monsterHealthAfterPlayerDamage + finalBossRestHealing
+    );
     const logs = [
       ...battle.logs,
       `第 ${battle.turn} 回合：${escapeAttempt ? "逃跑失敗，未能脫離戰鬥；本回合無法攻擊或施放技能" : actionLocked ? "你因終焉狙殺的反噬停滯一回合，無法攻擊或使用技能" : monsterDodges ? `${monster.name}閃避了你的${actionLabel}！` : `${selectedSkill ? `你使出${actionLabel}` : "你"}造成 ${actualDamageDealt} 傷害${criticalHit ? "（暴擊！）" : ""}${statusLogs}${groupDamageLog}${specialAbilityActionLog}`}`,
@@ -9016,10 +9061,11 @@ export default function Home() {
     const galeSetEvasionTriggered = Boolean(
       battleActiveLegendarySetBonuses.gale &&
         battle.turn - (battle.galeSetLastEvasionTurn ?? 0) >= 5 &&
-        !statusTick.frozen
+        !statusTick.frozen &&
+        !finalBossRestingThisTurn
     );
     const playerDodges =
-      statusTick.frozen || galeSetEvasionTriggered
+      statusTick.frozen || finalBossRestingThisTurn || galeSetEvasionTriggered
         ? false
         : Math.random() < effectivePlayerDodgeRate / 100;
     const playerEvadedBeforeLethalCheck =
@@ -9041,6 +9087,7 @@ export default function Home() {
     }
     const monsterCritical =
       !statusTick.frozen &&
+      !finalBossRestingThisTurn &&
       !dawnWardenSwordTriggered &&
       !titanSwordStunTriggered &&
       !stormLeggingsStunTriggered &&
@@ -9071,9 +9118,36 @@ export default function Home() {
           ));
         }, 0)
       : getEffectiveMonsterAttackPower(monster.damage, statusesBeforeTick, targetGroupMember?.id);
+    const finalBossAttackAttempted = Boolean(
+      isFinalBoss &&
+        !finalBossRestingThisTurn &&
+        !statusTick.frozen &&
+        !monsterStunned &&
+        !dawnWardenSwordTriggered &&
+        !titanSwordStunTriggered &&
+        !stormLeggingsStunTriggered &&
+        !(monsterDisarmed && !monsterUsesSkill)
+    );
+    const finalBossDodgeVulnerabilityTriggered =
+      finalBossAttackAttempted && playerEvadedBeforeLethalCheck;
+    const finalBossTurnStateUpdates = isFinalBoss
+      ? {
+          finalBossAttacksSinceRest: getFinalBossAttacksSinceRestAfterTurn(
+            battle.finalBossAttacksSinceRest ?? 0,
+            finalBossRestingThisTurn,
+            finalBossAttackAttempted
+          ),
+          finalBossDamageVulnerabilityTurnsRemaining:
+            getFinalBossDamageVulnerabilityTurnsAfterTurn(
+              battle.finalBossDamageVulnerabilityTurnsRemaining ?? 0,
+              finalBossDodgeVulnerabilityTriggered
+            ),
+        }
+      : {};
     const incomingBaseDamage =
       statusTick.frozen ||
       monsterStunned ||
+      finalBossRestingThisTurn ||
       dawnWardenSwordTriggered ||
       titanSwordStunTriggered ||
       stormLeggingsStunTriggered ||
@@ -10046,6 +10120,21 @@ export default function Home() {
         : pendingAttackLifestealPercent;
     const nextLogs = [
       ...logs,
+      ...(finalBossRestingThisTurn
+        ? [
+            `【最終魔王】休整回合：受到傷害降低 ${FINAL_BOSS_REST_DAMAGE_REDUCTION_PERCENT}%，回復 ${finalBossRestHealing} 點生命。`,
+          ]
+        : []),
+      ...(finalBossDamageVulnerabilityActive
+        ? [
+            `【閃避破綻】最終魔王本回合受到的傷害提高 ${FINAL_BOSS_DODGE_VULNERABILITY_PERCENT}%。`,
+          ]
+        : []),
+      ...(finalBossDodgeVulnerabilityTriggered
+        ? [
+            `你成功閃避最終魔王攻擊，牠下回合受到的傷害提高 ${FINAL_BOSS_DODGE_VULNERABILITY_PERCENT}%。`,
+          ]
+        : []),
       ...(playerStatusTick.labels.length > 0 ? playerStatusTick.labels : []),
       ...(statusShieldResolution.absorbedDamage > 0
         ? [`神聖護盾吸收 ${statusShieldResolution.absorbedDamage} 點持續傷害。`]
@@ -10266,6 +10355,7 @@ export default function Home() {
       if (isGoldOnlyCombatDeath(monster.id)) {
         setBattle({
           ...battle,
+          ...finalBossTurnStateUpdates,
           playerHealth: 0,
           monsterHealth: monsterHealthAfterLifesteal,
           groupMembers: groupMembersAfterLifesteal,
@@ -10394,6 +10484,7 @@ export default function Home() {
       }
       setBattle({
         ...battle,
+        ...finalBossTurnStateUpdates,
         playerHealth: 0,
         monsterHealth: monsterHealthAfterLifesteal,
         groupMembers: groupMembersAfterLifesteal,
@@ -10517,6 +10608,7 @@ export default function Home() {
     });
     setBattle({
       ...battle,
+      ...finalBossTurnStateUpdates,
       playerHealth,
       archerDodgeFailStacks: timeReversalTriggered ? 0 : nextArcherDodgeFailStacks,
       monsterHealth: monsterHealthAfterLifesteal,
