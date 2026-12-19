@@ -14,6 +14,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="QuestBoard" />
+    <style>
+      #startup-shell { min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0, 1fr); background: #0c1224; color: #e2e8f0; font: 14px/1.5 system-ui, sans-serif; }
+      #startup-shell aside { padding: 24px 16px; border-right: 1px solid #26314d; }
+      #startup-shell main { width: min(100% - 48px, 960px); margin: 32px auto; }
+      #startup-shell h1 { margin: 8px 0 24px; font-size: 28px; }
+      #startup-shell .startup-muted { color: #94a3b8; }
+      #startup-shell .startup-nav, #startup-shell .startup-card { border: 1px solid #26314d; border-radius: 12px; background: #131d35; }
+      #startup-shell .startup-nav { margin-top: 24px; padding: 12px; }
+      #startup-shell .startup-card { min-height: 120px; padding: 20px; }
+      #startup-shell .startup-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      @media (max-width: 700px) { #startup-shell { grid-template-columns: 1fr; } #startup-shell aside { display: none; } #startup-shell main { width: min(100% - 32px, 960px); margin: 20px auto; } #startup-shell .startup-grid { grid-template-columns: 1fr; } }
+      @media (prefers-reduced-motion: no-preference) { #startup-shell .startup-bar { height: 10px; margin-top: 12px; border-radius: 6px; background: linear-gradient(90deg, #1c2944 25%, #293956 50%, #1c2944 75%); background-size: 200% 100%; animation: startup-shimmer 1.4s ease-in-out infinite; } @keyframes startup-shimmer { to { background-position: -200% 0; } } }
+    </style>
     <!-- THIS IS THE START OF A COMMENT BLOCK, BLOCK TO BE DELETED: Google Fonts here, example:
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,8 +35,26 @@
   </head>
 
   <body>
-    <div id="root"></div>
-    <script src="/api/platform/config.js"></script>
+    <div id="root">
+      <div id="startup-shell" aria-hidden="true">
+        <aside>
+          <strong>QUESTBOARD</strong>
+          <p class="startup-muted">DAILY RPG PLANNER</p>
+          <div class="startup-nav">任務總覽</div>
+          <div class="startup-nav startup-muted">角色　·　怪物區域　·　裝備工坊</div>
+        </aside>
+        <main>
+          <p class="startup-muted">DAILY RPG PLANNER</p>
+          <h1>任務總覽</h1>
+          <p class="startup-muted">正在載入你的冒險進度…</p>
+          <div class="startup-grid">
+            <section class="startup-card"><strong>今日任務</strong><div class="startup-bar"></div><div class="startup-bar" style="width:72%"></div></section>
+            <section class="startup-card"><strong>角色進度</strong><div class="startup-bar"></div><div class="startup-bar" style="width:58%"></div></section>
+            <section class="startup-card"><strong>冒險地圖</strong><div class="startup-bar"></div><div class="startup-bar" style="width:64%"></div></section>
+          </div>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
 
   </body>

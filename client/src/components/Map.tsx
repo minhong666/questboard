@@ -78,6 +78,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePersistFn } from "@/hooks/usePersistFn";
+import { loadManusConfig } from "@/lib/platform-config";
 import { cn } from "@/lib/utils";
 
 declare global {
@@ -87,8 +88,7 @@ declare global {
 }
 
 function loadMapScript() {
-  const config = window.__MANUS_CONFIG__;
-  if (!config?.apiUrl || !config.apiBrowserKey) return Promise.reject(new Error("Maps is not configured"));
+  return loadManusConfig().then(config => {
   const API_KEY = encodeURIComponent(config.apiBrowserKey);
   const MAPS_PROXY_URL = `${config.apiUrl.replace(/\/$/, "")}/v1/maps/proxy`;
   return new Promise(resolve => {
@@ -104,6 +104,7 @@ function loadMapScript() {
       console.error("Failed to load Google Maps script");
     };
     document.head.appendChild(script);
+  });
   });
 }
 

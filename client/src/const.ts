@@ -1,4 +1,5 @@
 import { OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
+import { loadManusConfig } from "@/lib/platform-config";
 
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
@@ -12,10 +13,25 @@ export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 // call would desync it from an in-flight login and the callback would reject it
 // with "invalid oauth state". It returns void by design, so there is no URL to
 // stash across renders.
+let loginConfigPending = false;
+
 export const startLogin = () => {
   const oauthPortalUrl = window.__MANUS_CONFIG__?.oauthPortalUrl;
   const appId = window.__MANUS_CONFIG__?.projectId;
-  if (!oauthPortalUrl || !appId) throw new Error("Manus login is not configured");
+  if (!oauthPortalUrl || !appId) {
+    if (loginConfigPending) return;
+    loginConfigPending = true;
+    void loadManusConfig()
+      .then(() => {
+        loginConfigPending = false;
+        startLogin();
+      })
+      .catch(error => {
+        loginConfigPending = false;
+        console.error("Manus login is not configured", error);
+      });
+    return;
+  }
   const redirectUri = `${window.location.origin}/api/oauth/callback`;
 
   const nonce = crypto.randomUUID();
