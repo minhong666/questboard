@@ -88,6 +88,11 @@ import {
 import { clampCurrentHealth } from "../lib/health";
 import { isEscapeSuccessful } from "../lib/battle-escape";
 import {
+  TIME_EATER_DODGE_RATE_PERCENT,
+  shouldTimeEaterSkipOpponentTurn,
+  TIME_EATER_SKIP_TURN_CHANCE_PERCENT,
+} from "../lib/time-eater-combat";
+import {
   ABILITY_POINT_SYSTEM_VERSION,
   LEGACY_ABILITY_POINTS_PER_LEVEL,
   getAbilityPointAttributeGain,
@@ -1686,7 +1691,7 @@ const bosses: Monster[] = [
   {
     id: "boss-time-eater",
     name: "時間吞噬者",
-    description: "以無盡拖延吞噬整個冒險日誌",
+    description: `以無盡拖延吞噬整個冒險日誌。每回合有 ${TIME_EATER_SKIP_TURN_CHANCE_PERCENT}% 機率使對手停滯一回合。`,
     level: 100,
     health: 18000,
     reward: 3000,
@@ -1694,7 +1699,7 @@ const bosses: Monster[] = [
     defense: 800,
     critRate: 30,
     critDamage: 225,
-    dodgeRate: 26,
+    dodgeRate: TIME_EATER_DODGE_RATE_PERCENT,
     risk: "傳說風險",
     requirements: { health: 800, strength: 100, defense: 90, intelligence: 80 },
     icon: Skull,
@@ -6068,18 +6073,35 @@ export default function Home() {
       showToast(`成功逃離${activeBattleMonster.name}，不會獲得這場戰鬥的獎勵。`);
       return;
     }
-    const actionLocked = escapeAttempt || (battle.actionLockTurns ?? 0) > 0;
-    if (actionLocked && skillId) {
+    const actionAlreadyLocked =
+      escapeAttempt || (battle.actionLockTurns ?? 0) > 0;
+    if (actionAlreadyLocked && skillId) {
       showToast("終焉狙殺的反噬尚未結束，這一回合不能使用技能");
       return;
     }
-    const selectedSkill = skillId
+    const requestedSkill = skillId
       ? activeCombatSkills.find(skill => skill.id === skillId)
       : undefined;
-    if (skillId && !selectedSkill) {
+    if (skillId && !requestedSkill) {
       showToast("目前職業或能力尚未解鎖這項技能");
       return;
     }
+    if (
+      requestedSkill &&
+      (battle.skillCooldowns[requestedSkill.id] ?? 0) > 0
+    ) {
+      showToast(
+        `「${requestedSkill.name}」還要 ${battle.skillCooldowns[requestedSkill.id]} 回合才能使用`
+      );
+      return;
+    }
+    const timeEaterSkippedTurn = Boolean(
+      !escapeAttempt &&
+        activeBattleMonster.id === "boss-time-eater" &&
+        shouldTimeEaterSkipOpponentTurn()
+    );
+    const actionLocked = actionAlreadyLocked || timeEaterSkippedTurn;
+    const selectedSkill = timeEaterSkippedTurn ? undefined : requestedSkill;
     const astralEnergyResolution = resolveAstralEnergyAction(
       battle.astralEnergyStacks ?? 0,
       Boolean(selectedSkill && !actionLocked),
@@ -6299,12 +6321,6 @@ export default function Home() {
             (weaponAbility.effects.moonstringChargeIntervalTurns ?? 3) ===
             0)
     );
-    if (selectedSkill && (battle.skillCooldowns[selectedSkill.id] ?? 0) > 0) {
-      showToast(
-        `「${selectedSkill.name}」還要 ${battle.skillCooldowns[selectedSkill.id]} 回合才能使用`
-      );
-      return;
-    }
     const astralSkillResolution =
       leggingsAbility?.id === "astral-leggings" && selectedSkill
         ? resolveAstralLeggingsSkillEffect(
@@ -8730,7 +8746,7 @@ export default function Home() {
     const monsterHealth = Math.max(0, battle.monsterHealth - appliedDamage);
     const logs = [
       ...battle.logs,
-      `第 ${battle.turn} 回合：${escapeAttempt ? "逃跑失敗，未能脫離戰鬥；本回合無法攻擊或施放技能" : actionLocked ? "你因終焉狙殺的反噬停滯一回合，無法攻擊或使用技能" : monsterDodges ? `${monster.name}閃避了你的${actionLabel}！` : `${selectedSkill ? `你使出${actionLabel}` : "你"}造成 ${actualDamageDealt} 傷害${criticalHit ? "（暴擊！）" : ""}${statusLogs}${groupDamageLog}${specialAbilityActionLog}`}`,
+      `第 ${battle.turn} 回合：${escapeAttempt ? "逃跑失敗，未能脫離戰鬥；本回合無法攻擊或施放技能" : timeEaterSkippedTurn ? "時間吞噬者吞噬了你的時間，你停滯一回合，無法攻擊或使用技能" : actionLocked ? "你因終焉狙殺的反噬停滯一回合，無法攻擊或使用技能" : monsterDodges ? `${monster.name}閃避了你的${actionLabel}！` : `${selectedSkill ? `你使出${actionLabel}` : "你"}造成 ${actualDamageDealt} 傷害${criticalHit ? "（暴擊！）" : ""}${statusLogs}${groupDamageLog}${specialAbilityActionLog}`}`,
     ];
     const criticalHits = battle.criticalHits + (criticalHit ? 1 : 0);
     const dodges = battle.dodges + (monsterDodges ? 1 : 0);
