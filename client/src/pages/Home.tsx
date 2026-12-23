@@ -330,7 +330,9 @@ import {
   type WeeklyStats,
 } from "../lib/weekly-stats";
 import {
+  getCompletedTaskCountAfterToggle,
   getTaskCompletionRollback,
+  normalizeCompletedTaskCount,
   type TaskCompletionReceipt,
 } from "../lib/task-completion";
 
@@ -926,6 +928,7 @@ function createDailyShopEquipmentOfferIds(dayKey: string) {
 
 type AppState = {
   tasks: Task[];
+  totalTasksCompleted: number;
   rewards: Reward[];
   rewardRedemptions: RewardRedemption[];
   shopInventory: Record<string, number>;
@@ -2302,6 +2305,7 @@ function formatRewardRedemptionDate(timestamp: number) {
 
 const initialState: AppState = {
   tasks: defaultTasks,
+  totalTasksCompleted: 0,
   rewards: defaultRewards,
   rewardRedemptions: [],
   shopInventory: {},
@@ -2662,6 +2666,10 @@ function loadState(): AppState {
       timerActivities: timerState.activities,
       runningTimer: timerState.runningTimer,
       tasks,
+      totalTasksCompleted: normalizeCompletedTaskCount(
+        parsed.totalTasksCompleted,
+        tasks.filter(task => task.completed).length
+      ),
       rewards: Array.isArray(parsed.rewards) ? parsed.rewards : defaultRewards,
       rewardRedemptions: normalizeRewardRedemptions(parsed.rewardRedemptions),
       shopInventory: normalizeShopInventory(parsed.shopInventory),
@@ -2707,6 +2715,12 @@ function normalizeProfileLoot(profileState: AppState): AppState {
   );
   return migrateAbilityPointSystem({
     ...profileState,
+    totalTasksCompleted: normalizeCompletedTaskCount(
+      profileState.totalTasksCompleted,
+      Array.isArray(profileState.tasks)
+        ? profileState.tasks.filter(task => task.completed).length
+        : 0
+    ),
     defeatedMonsterIds: normalizeDefeatedMonsterIds(
       profileState.defeatedMonsterIds
     ),
@@ -3402,6 +3416,7 @@ export default function Home() {
       completionReceipt: undefined,
       completedPeriodKey: undefined,
     })),
+    totalTasksCompleted: 0,
     totalXp: 0,
     coins: 0,
     weeklyStats: createWeeklyStats(new Date()),
@@ -4147,7 +4162,7 @@ export default function Home() {
     ...specializationSkills,
   ];
   const achievementContext: AchievementContext = {
-    completedTasks: state.tasks.filter(task => task.completed).length,
+    completedTasks: state.totalTasksCompleted,
     totalXp: state.totalXp,
     timerSeconds:
       state.timerActivities.reduce(
@@ -11460,6 +11475,10 @@ export default function Home() {
       return {
         ...previous,
         tasks: nextTasks,
+        totalTasksCompleted: getCompletedTaskCountAfterToggle(
+          previous.totalTasksCompleted,
+          nextCompleted
+        ),
         totalXp: nextTotalXp,
         coins: nextCompleted
           ? previous.coins + task.coins + chestGold + (allTasksBonus ? 50 : 0)

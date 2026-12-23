@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  getCompletedTaskCountAfterToggle,
   getTaskCompletionRollback,
+  normalizeCompletedTaskCount,
   type TaskCompletionReceipt,
 } from "./task-completion";
 
@@ -34,6 +36,24 @@ const resources = {
   inventoryIds: ["loot-1", "other-loot"],
   equippedItemIds: [],
 };
+
+describe("historical task completion count", () => {
+  it("increments each completion and rolls back an undone completion", () => {
+    expect(getCompletedTaskCountAfterToggle(4, true)).toBe(5);
+    expect(getCompletedTaskCountAfterToggle(5, false)).toBe(4);
+  });
+
+  it("normalizes saved values and uses the current completed count for legacy saves", () => {
+    expect(normalizeCompletedTaskCount(12.8, 3)).toBe(12);
+    expect(normalizeCompletedTaskCount(undefined, 3)).toBe(3);
+    expect(normalizeCompletedTaskCount(-4, 3)).toBe(0);
+    expect(normalizeCompletedTaskCount(Number.NaN, 3)).toBe(3);
+  });
+
+  it("never decrements below zero", () => {
+    expect(getCompletedTaskCountAfterToggle(0, false)).toBe(0);
+  });
+});
 
 describe("task completion rollback", () => {
   it("reverses all unused rewards from the recorded completion", () => {
