@@ -228,7 +228,10 @@ import {
   acquireActivityTimerLock,
   type ActivityTimerLockLease,
 } from "../lib/activity-timer-lock";
-import { getWarriorTotalHealthGrowth } from "../lib/level-growth";
+import {
+  getRogueExtraCritDamage,
+  getWarriorTotalHealthGrowth,
+} from "../lib/level-growth";
 import { getPlayerLevelStats, getXpForLevel } from "../lib/leveling";
 import { getIntelligenceExperienceBonusPercent } from "../lib/intelligence-special";
 import { GAME_RULES } from "../lib/game-rules";
@@ -1982,7 +1985,7 @@ function getLevelGrowth(jobClass: JobClass, levelUps: number): LevelGrowth {
   if (jobClass === "rogue") {
     growth.combat = {
       critRate: safeLevelUps,
-      critDamage: safeLevelUps,
+      critDamage: getRogueExtraCritDamage(safeLevelUps),
     };
   }
   return growth;
@@ -2390,7 +2393,7 @@ const jobClasses: Record<
     name: "盜賊",
     icon: "star",
     description: "靈巧的暗影行者，擅長速度與致命一擊。",
-    levelUpSummary: "每次升級額外獲得暴擊率 +1%、暴擊傷害 +1%",
+    levelUpSummary: "每次升級額外獲得暴擊率 +1%、暴擊傷害 +1.5%",
     bonuses: { health: 0, strength: 3, defense: 1, intelligence: 1 },
     combat: { critRate: 5, dodgeRate: 6 },
   },
