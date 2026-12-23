@@ -49,6 +49,22 @@ export function getNextPlayerCombatStatUpgradeValue(
   );
 }
 
+export function getCappedPlayerCombatStatUpgradeGrowth(
+  stat: PlayerCombatStatUpgradeKey,
+  currentValue: number,
+  requestedGrowth: number,
+  jobClass?: PlayerCombatJobClass
+) {
+  const current = capPlayerCombatStatUpgradeValue(stat, currentValue, jobClass);
+  const next = getNextPlayerCombatStatUpgradeValue(
+    stat,
+    current,
+    requestedGrowth,
+    jobClass
+  );
+  return next - current;
+}
+
 export function applyCritRateUpgradeWithStrengthOverflow(
   currentCritRate: number,
   critRateGrowth: number

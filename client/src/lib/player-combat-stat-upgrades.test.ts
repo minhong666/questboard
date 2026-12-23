@@ -3,6 +3,7 @@ import {
   applyCritRateUpgradeWithStrengthOverflow,
   capEffectiveDodgeRate,
   capPlayerCombatStatUpgradeValue,
+  getCappedPlayerCombatStatUpgradeGrowth,
   getEffectiveCombatStatWithBonuses,
   getNextPlayerCombatStatUpgradeValue,
   getPlayerCombatStatUpgradeCap,
@@ -41,6 +42,18 @@ describe("player combat stat upgrade caps", () => {
     expect(capPlayerCombatStatUpgradeValue("critRate", 72)).toBe(50);
     expect(capPlayerCombatStatUpgradeValue("critDamage", 240)).toBe(200);
     expect(capPlayerCombatStatUpgradeValue("dodgeRate", 75)).toBe(50);
+  });
+
+  it("caps level-up critical-damage growth at each class limit", () => {
+    expect(
+      getCappedPlayerCombatStatUpgradeGrowth("critDamage", 199, 3, "warrior")
+    ).toBe(1);
+    expect(
+      getCappedPlayerCombatStatUpgradeGrowth("critDamage", 299, 3, "rogue")
+    ).toBe(1);
+    expect(
+      getCappedPlayerCombatStatUpgradeGrowth("critDamage", 200, 3, "mage")
+    ).toBe(0);
   });
 
   it("caps archer and rogue level-up crit growth at 50 percent", () => {
