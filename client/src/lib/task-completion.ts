@@ -1,5 +1,21 @@
 import { GAME_RULES } from "./game-rules";
 
+export function normalizeCompletedTaskCount(value: unknown, fallback = 0) {
+  const candidate =
+    typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Number.isFinite(candidate) ? Math.max(0, Math.floor(candidate)) : 0;
+}
+
+export function getCompletedTaskCountAfterToggle(
+  currentCount: number,
+  isCompleted: boolean
+) {
+  return Math.max(
+    0,
+    normalizeCompletedTaskCount(currentCount) + (isCompleted ? 1 : -1)
+  );
+}
+
 export type TaskAbilityGrowth = {
   health: number;
   strength: number;
