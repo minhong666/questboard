@@ -1430,3 +1430,22 @@ describe("Titan Bastion legendary passives", () => {
     expect(getActiveEquipmentSpecialEffects(getEquipmentSpecialAbility("虛空之主·無形影甲", "神話"), 100, 100).dodgeRateBonusPercent).toBe(10);
   });
 });
+
+
+describe("mythic leggings abilities", () => {
+  it("maps all six user-designed mythic leggings to their effects", () => {
+    const mythicItems = [
+      ["創世者·踏空神履", "creation-sky-leggings", { creationSkyIntervalTurns: 2, creationSkyDamageBonusPerStackPercent: 12, creationSkyDodgeBonusPerStackPercent: 4, creationSkyMaxStacks: 4 }],
+      ["虛空之主·幻影護腿", "void-rift-leggings", { voidRiftDodgeBonusPercent: 5, voidRiftBonusDamagePercent: 18, voidRiftDurationTurns: 2 }],
+      ["全知者·星軌長褲", "omniscient-star-chart-leggings", { omniscientStarChartCritBonusPerStackPercent: 5, omniscientStarChartDamageBonusPerStackPercent: 10, omniscientStarChartMaxStacks: 5 }],
+      ["滅世巨神·大地之足", "titan-earth-pulse-leggings", { titanEarthPulseChancePercent: 50, titanEarthPulseDamageReductionPercent: 30, titanEarthPulseReflectDefensePercent: 35 }],
+      ["末日狂刃·疾風戰腿", "slaying-wind-combo-leggings", { slayingWindComboHitsRequired: 2, slayingWindComboBonusDamagePercent: 22, slayingWindComboCooldownReductionTurns: 1 }],
+      ["逐日神腿", "sun-ember-leggings", { sunEmberDamageBonusPercent: 8, sunEmberBurnPercentAttack: 3, sunEmberBurnMaxStacks: 3 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.effects).toMatchObject(effects);
+    }
+  });
+});

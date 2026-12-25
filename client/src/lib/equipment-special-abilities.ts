@@ -111,7 +111,13 @@ export type EquipmentSpecialAbilityId =
   | "omniscient-elemental-chest"
   | "eternal-fortress-chest"
   | "slaying-armor-chest"
-  | "star-creation-chest";
+  | "star-creation-chest"
+  | "creation-sky-leggings"
+  | "void-rift-leggings"
+  | "omniscient-star-chart-leggings"
+  | "titan-earth-pulse-leggings"
+  | "slaying-wind-combo-leggings"
+  | "sun-ember-leggings";
 
 export type EquipmentSpecialAbilityEffects = {
   lawCalibrationIntervalTurns?: number;
@@ -411,6 +417,25 @@ export type EquipmentSpecialAbilityEffects = {
   starCreationDefenseDamagePercent?: number;
   starCreationStrengthDamagePercent?: number;
   starCreationHealingPercent?: number;
+  creationSkyIntervalTurns?: number;
+  creationSkyDamageBonusPerStackPercent?: number;
+  creationSkyDodgeBonusPerStackPercent?: number;
+  creationSkyMaxStacks?: number;
+  voidRiftDodgeBonusPercent?: number;
+  voidRiftBonusDamagePercent?: number;
+  voidRiftDurationTurns?: number;
+  omniscientStarChartCritBonusPerStackPercent?: number;
+  omniscientStarChartDamageBonusPerStackPercent?: number;
+  omniscientStarChartMaxStacks?: number;
+  titanEarthPulseChancePercent?: number;
+  titanEarthPulseDamageReductionPercent?: number;
+  titanEarthPulseReflectDefensePercent?: number;
+  slayingWindComboHitsRequired?: number;
+  slayingWindComboBonusDamagePercent?: number;
+  slayingWindComboCooldownReductionTurns?: number;
+  sunEmberDamageBonusPercent?: number;
+  sunEmberBurnPercentAttack?: number;
+  sunEmberBurnMaxStacks?: number;
 };
 
 export type EquipmentSpecialAbility = {
@@ -1120,6 +1145,36 @@ const legendaryAbilities: Partial<
     description: "每 3 回合生成持續 1 回合的星輝，對敵人造成防禦力 40% + 力量 30% 傷害，並恢復造成傷害總量的 5%。",
     effects: { starCreationIntervalTurns: 3, starCreationDefenseDamagePercent: 40, starCreationStrengthDamagePercent: 30, starCreationHealingPercent: 5 },
   },
+  "creation-sky-leggings": {
+    id: "creation-sky-leggings", name: "天穹共鳴",
+    description: "每經過 2 回合獲得 1 層浮空印記；每層使造成傷害 +12%、閃避率 +4%，最多 4 層。",
+    effects: { creationSkyIntervalTurns: 2, creationSkyDamageBonusPerStackPercent: 12, creationSkyDodgeBonusPerStackPercent: 4, creationSkyMaxStacks: 4 },
+  },
+  "void-rift-leggings": {
+    id: "void-rift-leggings", name: "裂隙殘影",
+    description: "成功閃避後，閃避率 +5%，並對當前目標追加相當於攻擊傷害 18% 的傷害；增益持續 2 回合。",
+    effects: { voidRiftDodgeBonusPercent: 5, voidRiftBonusDamagePercent: 18, voidRiftDurationTurns: 2 },
+  },
+  "omniscient-star-chart-leggings": {
+    id: "omniscient-star-chart-leggings", name: "星圖推演",
+    description: "每回合開始時，若生命高於 50%，獲得 1 層星圖；每層使暴擊率 +5%、造成傷害 +10%，最多 5 層。",
+    effects: { omniscientStarChartCritBonusPerStackPercent: 5, omniscientStarChartDamageBonusPerStackPercent: 10, omniscientStarChartMaxStacks: 5 },
+  },
+  "titan-earth-pulse-leggings": {
+    id: "titan-earth-pulse-leggings", name: "震地脈動",
+    description: "每次受到攻擊時有 50% 機率使該次傷害降低 30%，並反震相當於自身防禦力 35% 的物理傷害。",
+    effects: { titanEarthPulseChancePercent: 50, titanEarthPulseDamageReductionPercent: 30, titanEarthPulseReflectDefensePercent: 35 },
+  },
+  "slaying-wind-combo-leggings": {
+    id: "slaying-wind-combo-leggings", name: "斷風連斬",
+    description: "連續命中同一目標 2 次後，第 3 次攻擊額外造成 22% 傷害，並使最多 2 個技能冷卻各減少 1 回合。",
+    effects: { slayingWindComboHitsRequired: 2, slayingWindComboBonusDamagePercent: 22, slayingWindComboCooldownReductionTurns: 1 },
+  },
+  "sun-ember-leggings": {
+    id: "sun-ember-leggings", name: "日炎餘燼",
+    description: "自身造成傷害 +8%；每次行動結束時對所有敵人施加 1 層灼痕，每層每回合造成自身攻擊力 3% 的傷害，最多 3 層。",
+    effects: { sunEmberDamageBonusPercent: 8, sunEmberBurnPercentAttack: 3, sunEmberBurnMaxStacks: 3 },
+  },
   "azure-dragon-leggings": {
     id: "azure-dragon-leggings",
     name: "影月龍行",
@@ -1180,6 +1235,12 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "滅世巨神·永恆堡壘 (極品)": "eternal-fortress-chest",
   "末日狂刃·屠戮胸甲 (極品)": "slaying-armor-chest",
   "創星神鎧": "star-creation-chest",
+  "創世者·踏空神履": "creation-sky-leggings",
+  "虛空之主·幻影護腿": "void-rift-leggings",
+  "全知者·星軌長褲": "omniscient-star-chart-leggings",
+  "滅世巨神·大地之足": "titan-earth-pulse-leggings",
+  "末日狂刃·疾風戰腿": "slaying-wind-combo-leggings",
+  逐日神腿: "sun-ember-leggings",
   阿修羅戰神護腿: "asura-leggings",
   "曙光聖衛·傳說護腿": "dawn-guardian-step",
   夜魔主宰護腿: "night-leggings",
@@ -1226,6 +1287,8 @@ export function getEquipmentSpecialAbility(
     "滅世巨神·荒古重盔 (極品)", "末日狂刃·血神之面 (極品)", "萬象冠冕",
     "創世者·不朽聖軀", "虛空之主·無形影甲", "全知者·元素起源法袍",
     "滅世巨神·永恆堡壘 (極品)", "末日狂刃·屠戮胸甲 (極品)", "創星神鎧",
+    "創世者·踏空神履", "虛空之主·幻影護腿", "全知者·星軌長褲",
+    "滅世巨神·大地之足", "末日狂刃·疾風戰腿", "逐日神腿",
   ]);
   const id = rarity === "神話" ? mappedId : abilityId ?? mappedId;
   if (!id || (rarity !== "傳說" && (rarity !== "神話" || !mythicNames.has(equipmentName)))) return undefined;

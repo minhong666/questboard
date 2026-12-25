@@ -216,6 +216,20 @@ import {
 } from "../lib/activity-timers";
 import { getTimerDayStart, getTimerTodaySeconds } from "../lib/timer-daily";
 import {
+  advanceCreationSkyTurn,
+  advanceStarChartTurnStart,
+  advanceVoidRiftTurn,
+  applySunEmberAtActionEnd,
+  getStarChartBonuses,
+  getSunEmberBurnDamage,
+  getVoidRiftDodgeBonus,
+  initialMythicLeggingsState,
+  resolveSlayingWindHit,
+  resolveVoidRiftEvasion,
+  rollTitanEarthPulse,
+  type MythicLeggingsState,
+} from "../lib/mythic-leggings";
+import {
   getDailyMonsterRefreshKey,
   getNextDailyMonsterRefreshAt,
 } from "../lib/monster-refresh";
@@ -460,6 +474,7 @@ type BattleState = {
   weaponPassiveState?: WeaponPassiveBattleState;
   weaponTimedBuffs?: WeaponTimedBuff[];
   leggingsPassiveState?: LeggingPassiveBattleState;
+  mythicLeggingsState?: MythicLeggingsState;
   galeSetLastEvasionTurn?: number;
   timeReversalUsed?: boolean;
   starCoreShield?: number;
@@ -6028,6 +6043,7 @@ export default function Home() {
         stormNextAttackBonusDamage: 0,
         azureDragonNextAttackBonusDamage: 0,
       },
+      mythicLeggingsState: structuredClone(initialMythicLeggingsState),
       galeSetLastEvasionTurn: 0,
       timeReversalUsed: false,
       starCoreShield: 0,
@@ -6317,6 +6333,23 @@ export default function Home() {
       stormNextAttackBonusDamage: 0,
       azureDragonNextAttackBonusDamage: 0,
     };
+    const mythicLeggingsState = battle.mythicLeggingsState ?? structuredClone(initialMythicLeggingsState);
+    const creationSkyStacks =
+      leggingsAbility?.id === "creation-sky-leggings"
+        ? mythicLeggingsState.creationSky.stacks
+        : 0;
+    const starChartStateThisTurn =
+      leggingsAbility?.id === "omniscient-star-chart-leggings"
+        ? advanceStarChartTurnStart(
+            mythicLeggingsState.starChart,
+            battle.playerHealth,
+            battleAbilities.health
+          )
+        : mythicLeggingsState.starChart;
+    const starChartBonuses =
+      leggingsAbility?.id === "omniscient-star-chart-leggings"
+        ? getStarChartBonuses(starChartStateThisTurn.stacks)
+        : { critPercent: 0, damagePercent: 0 };
     const weaponPassiveState = battle.weaponPassiveState ?? {
       ...INITIAL_WEAPON_PASSIVE_BATTLE_STATE,
     };
@@ -6763,6 +6796,7 @@ export default function Home() {
           : 0) +
         pendingAttackCritRateBonusPercent +
         pendingSkillCritRateBonusPercent
+        + starChartBonuses.critPercent
     );
     const effectiveCritDamage =
       battleCombatStats.critDamage +
@@ -6884,6 +6918,8 @@ export default function Home() {
           (activeBuff?.dodgeRateBonusPercent ?? 0) +
           activeChestEffects.dodgeRateBonusPercent +
           activeLeggingsEffects.dodgeRateBonusPercent +
+          creationSkyStacks * (leggingsAbility?.effects.creationSkyDodgeBonusPerStackPercent ?? 4) +
+          getVoidRiftDodgeBonus(mythicLeggingsState.voidRift) +
           activeWeaponBuffBonuses.dodgeRateBonusPercent +
           nightSetTargetAccuracyReduction +
           weaponPassiveState.nextEnemyAttackDodgeBonusPercent +
@@ -6894,6 +6930,14 @@ export default function Home() {
       battleActiveLegendarySetBonuses.night && battle.turn % 3 === 0 && isDamageAction
         ? Math.round(basePlayerDamage * (nightSetCurrentDodgeRate / 100))
         : 0;
+    const windComboTargetId = battle.targetMonsterMemberId ?? monster.id;
+    const windComboWillTrigger = Boolean(
+      leggingsAbility?.id === "slaying-wind-combo-leggings" &&
+        mythicLeggingsState.windCombo.targetId === windComboTargetId &&
+        mythicLeggingsState.windCombo.successfulHits >= 2 &&
+        isDamageAction &&
+        !monsterDodges
+    );
     const damageBeforeDefense = criticalHit
       ? Math.round((basePlayerDamage * effectiveCritDamage) / 100)
       : basePlayerDamage;
@@ -6937,6 +6981,10 @@ export default function Home() {
           18)
         : 0) +
       (battleEquipmentBonuses.combat.damageBonusPercent ?? 0) +
+      starChartBonuses.damagePercent +
+      creationSkyStacks * (leggingsAbility?.effects.creationSkyDamageBonusPerStackPercent ?? 12) +
+      (leggingsAbility?.id === "sun-ember-leggings" ? (leggingsAbility.effects.sunEmberDamageBonusPercent ?? 8) : 0) +
+      (windComboWillTrigger ? (leggingsAbility?.effects.slayingWindComboBonusDamagePercent ?? 22) : 0) +
       forestwindDamageBonusPercent +
       medusaEyeDamageBonusPercent +
       (targetIsDawnMarked
@@ -7122,6 +7170,13 @@ export default function Home() {
                         (1 - extraDefensePiercePercent / 100)
                     )
                 );
+    const sunEmberBurnTickDamage =
+      leggingsAbility?.id === "sun-ember-leggings"
+        ? getSunEmberBurnDamage(
+            battleAbilities.strength,
+            mythicLeggingsState.burnByEnemy[windComboTargetId] ?? 0
+          )
+        : 0;
     const solarEyeTriggered = Boolean(
       amuletAbility?.id === "solar-eye" &&
         baseRawDamageDealt > 0 &&
@@ -9336,7 +9391,7 @@ export default function Home() {
                   : 1)
             )
           );
-    const incomingDamageTaken =
+    const calculatedIncomingDamageTaken =
       titanBastionInvincibleAtStart || genesisChestInvulnerableAtStart || statusTick.frozen
         ? 0
         : playerEvadedBeforeLethalCheck
@@ -9350,6 +9405,18 @@ export default function Home() {
                     baseDamageReductionMultiplier)
               )
             : buffReducedDamage;
+    const titanEarthPulse =
+      leggingsAbility?.id === "titan-earth-pulse-leggings" && calculatedIncomingDamageTaken > 0
+        ? rollTitanEarthPulse(calculatedIncomingDamageTaken, battleAbilities.defense, Math.random())
+        : { triggered: false, incomingDamage: calculatedIncomingDamageTaken, reflectedDamage: 0 };
+    const incomingDamageTaken = titanEarthPulse.incomingDamage;
+    const earthPulseReflectDamage = titanEarthPulse.triggered
+      ? Math.max(
+          0,
+          Math.round(titanEarthPulse.reflectedDamage) -
+            getDefenseReduction(targetDefenseAfterDebuff)
+        )
+      : 0;
     const deepSeaStarCoreTriggered = Boolean(
       amuletAbility?.id === "deep-sea-star-core" &&
         !battle.deepSeaStarCoreUsed &&
@@ -9604,6 +9671,18 @@ export default function Home() {
         : 0;
     const playerEvaded =
       playerDodges || galeSetEvasionTriggered || shadowmoonEvasion.triggered;
+    const voidRiftResolution = resolveVoidRiftEvasion(
+      mythicLeggingsState.voidRift,
+      leggingsAbility?.id === "void-rift-leggings" && playerEvaded,
+      basePlayerDamage
+    );
+    const voidRiftCounterDamage = voidRiftResolution.counterDamage > 0
+      ? Math.max(
+          1,
+          Math.round(voidRiftResolution.counterDamage) -
+            getDefenseReduction(targetDefenseAfterDebuff)
+        )
+      : 0;
     const titanDaggerCounterTriggered = Boolean(
       weaponAbility?.id === "titan-bastion-dagger" &&
         (playerEvaded || incomingDamageTaken > 0) &&
@@ -9681,7 +9760,9 @@ export default function Home() {
           nextGroupMembers,
           moonStalkerCounterDamage +
             dawnWardenReflectionDamage +
-            titanDaggerCounterDamage,
+            titanDaggerCounterDamage +
+            earthPulseReflectDamage +
+            voidRiftCounterDamage,
           targetGroupMember?.id
         ).members
       : undefined;
@@ -9717,16 +9798,20 @@ export default function Home() {
         member => member.id === targetGroupMember?.id && member.health > 0
       )?.id ?? lifestealMonster?.id;
     const groupMembersAfterLifesteal = groupMembersAfterDawnReflection?.map(
-      member =>
-        member.id === monsterGroupMemberToHealId
-          ? {
-              ...member,
-              health: Math.min(
-                member.maxHealth,
-                member.health + monsterLifestealHealing
-              ),
-            }
-          : member
+      member => {
+        const healedHealth =
+          member.id === monsterGroupMemberToHealId
+            ? Math.min(member.maxHealth, member.health + monsterLifestealHealing)
+            : member.health;
+        const burnDamage =
+          leggingsAbility?.id === "sun-ember-leggings"
+            ? getSunEmberBurnDamage(
+                battleAbilities.strength,
+                mythicLeggingsState.burnByEnemy[member.id] ?? 0
+              )
+            : 0;
+        return { ...member, health: Math.max(0, healedHealth - burnDamage) };
+      }
     );
     const monsterHealthAfterLifesteal = groupMembersAfterLifesteal
       ? groupMembersAfterLifesteal.reduce(
@@ -9737,11 +9822,14 @@ export default function Home() {
           0,
           Math.min(
             monster.health,
-            monsterHealth +
+          monsterHealth +
               monsterLifestealHealing -
               moonStalkerCounterDamage -
               dawnWardenReflectionDamage -
-              titanDaggerCounterDamage
+              titanDaggerCounterDamage -
+              earthPulseReflectDamage -
+              voidRiftCounterDamage -
+              sunEmberBurnTickDamage
           )
         );
     const nextPlayerStatuses =
@@ -9819,6 +9907,55 @@ export default function Home() {
         : isDamageAction
           ? 0
           : leggingsPassiveStateAfterPlayerAction.azureDragonNextAttackBonusDamage,
+    };
+    const windComboResult = resolveSlayingWindHit(
+      mythicLeggingsState.windCombo,
+      windComboTargetId,
+      0,
+      leggingsAbility?.id === "slaying-wind-combo-leggings" &&
+        isDamageAction && weaponHitLanded
+    );
+    const skillsReadyForWindReduction = Object.entries(nextSkillCooldowns)
+      .filter(([, turnsRemaining]) => turnsRemaining > 0)
+      .map(([skillId]) => skillId)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 2);
+    if (windComboResult.comboTriggered) {
+      for (const skillId of skillsReadyForWindReduction) {
+        nextSkillCooldowns[skillId] = Math.max(
+          0,
+          (nextSkillCooldowns[skillId] ?? 0) - 1
+        );
+      }
+    }
+    const mythicLeggingsStateAfterAction: MythicLeggingsState = {
+      ...mythicLeggingsState,
+      creationSky:
+        leggingsAbility?.id === "creation-sky-leggings"
+          ? advanceCreationSkyTurn(mythicLeggingsState.creationSky)
+          : mythicLeggingsState.creationSky,
+      starChart: starChartStateThisTurn,
+      voidRift:
+        leggingsAbility?.id === "void-rift-leggings"
+          ? leggingsAbility && playerEvaded
+            ? voidRiftResolution.state
+            : advanceVoidRiftTurn(mythicLeggingsState.voidRift)
+          : mythicLeggingsState.voidRift,
+      windCombo:
+        leggingsAbility?.id === "slaying-wind-combo-leggings"
+          ? windComboResult.state
+          : mythicLeggingsState.windCombo,
+      burnByEnemy:
+        leggingsAbility?.id === "sun-ember-leggings"
+          ? applySunEmberAtActionEnd(
+              mythicLeggingsState.burnByEnemy,
+              battle.groupMembers
+                ? getLivingMonsterGroupMembers(battle.groupMembers).map(
+                    member => member.id
+                  )
+                : [monster.id]
+            )
+          : mythicLeggingsState.burnByEnemy,
     };
     const divineShieldTriggered =
       statusShieldResolution.triggered || divineShieldResolution.triggered;
@@ -10417,6 +10554,7 @@ export default function Home() {
           weaponPassiveState: nextWeaponPassiveState,
           weaponTimedBuffs: nextWeaponTimedBuffs,
           leggingsPassiveState: nextLeggingsPassiveState,
+          mythicLeggingsState: mythicLeggingsStateAfterAction,
           starCoreShield: starCoreShieldAfterTurn,
           astralSageShield: astralSageShieldAfterTurn,
           dawnWardenShield: dawnWardenShieldAfterTurn,
@@ -10546,6 +10684,7 @@ export default function Home() {
         weaponPassiveState: nextWeaponPassiveState,
         weaponTimedBuffs: nextWeaponTimedBuffs,
         leggingsPassiveState: nextLeggingsPassiveState,
+        mythicLeggingsState: mythicLeggingsStateAfterAction,
         starCoreShield: starCoreShieldAfterTurn,
         astralSageShield: astralSageShieldAfterTurn,
         dawnWardenShield: dawnWardenShieldAfterTurn,
@@ -10694,6 +10833,9 @@ export default function Home() {
             azureDragonNextAttackBonusDamage: 0,
           }
         : nextLeggingsPassiveState,
+      mythicLeggingsState: timeReversalTriggered
+        ? structuredClone(initialMythicLeggingsState)
+        : mythicLeggingsStateAfterAction,
       starCoreShield: timeReversalTriggered ? 0 : starCoreShieldAfterTurn,
       astralSageShield: timeReversalTriggered ? 0 : astralSageShieldAfterTurn,
       shopShield: timeReversalTriggered ? 0 : shopShieldAfterTurn,
