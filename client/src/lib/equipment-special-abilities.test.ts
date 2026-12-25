@@ -883,6 +883,15 @@ describe("legendary chest armor abilities", () => {
       state: { remainingAbsorb: 0, turnsRemaining: 0, used: true },
     });
   });
+
+  it("maps the new relics to their dedicated effects", () => {
+    expect(getEquipmentSpecialAbility("時光之輪·永恆交響", "神話")?.effects)
+      .toMatchObject({ chronoCastsRequired: 2, chronoResistancePiercePercent: 20, chronoCooldownReductionTurns: 1 });
+    expect(getEquipmentSpecialAbility("終界斬艦", "神話")?.effects)
+      .toMatchObject({ endrealmTargetMaxHealthDamagePercent: 3, endrealmTriggerIntervalTurns: 2 });
+    expect(getEquipmentSpecialAbility("星界賢者·神話法杖武器", "神話")?.description)
+      .toContain("傷害 +30%");
+  });
 });
 
 describe("legendary weapon abilities", () => {
@@ -939,12 +948,15 @@ describe("legendary weapon abilities", () => {
       const mythicName = name.startsWith("傳說·")
         ? name.replace("傳說·", "神話·")
         : name;
-      expect(
-        getEquipmentSpecialAbility(mythicName, "神話", abilityId),
-        mythicName
-      ).toBeUndefined();
+      if (mythicName.startsWith("神話·") && getEquipmentSpecialAbilityIdByName(mythicName)) {
+        expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId), mythicName).toBeDefined();
+      } else {
+        expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId), mythicName).toBeUndefined();
+      }
       if (name.startsWith("傳說·")) {
-        expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+        if (!mythicName.startsWith("神話·") || !getEquipmentSpecialAbilityIdByName(mythicName)) {
+          expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+        }
       }
     }
   });
@@ -1446,6 +1458,83 @@ describe("mythic leggings abilities", () => {
     for (const [name, abilityId, effects] of mythicItems) {
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
       expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.effects).toMatchObject(effects);
+    }
+  });
+});
+
+describe("mythic weapon ability variants", () => {
+  const cases = [
+    ["神話·曙光劍", "dawn-sword", { dawnProcChancePercent: 25, dawnBonusDamagePercentAttack: 35 }],
+    ["神話·鐵衛劍", "iron-guard-sword", { ironGuardProcChancePercent: 55, ironGuardDamageReductionPercentPerStack: 15, ironGuardMaxStacks: 3, ironGuardDurationTurns: 3 }],
+    ["神話·月影劍", "moonshadow-sword", { moonshadowProcChancePercent: 25, moonshadowDodgeRateBonusPercent: 10, moonshadowNextAttackDamageBonusPercent: 20 }],
+    ["神話·王道劍", "kings-sword", { kingsSwordCritDamageBonusPercent: 35 }],
+    ["神話·星界劍", "starrealm-sword", { starrealmAoeAttackPercent: 100 }],
+    ["神話·獵影短刀", "hunter-dagger", { hunterCritRateBonusPerCriticalPercent: 25, hunterCritDamageBonusPerCriticalPercent: 25 }],
+    ["神話·迅牙短刀", "swiftfang-dagger", { swiftfangAttackBonusPercent: 30, swiftfangDodgeRateBonusPercent: 8, swiftfangDurationTurns: 3 }],
+    ["神話·毒棘短刀", "poison-thorn-dagger", { poisonThornDamagePercentOfHit: 5, poisonThornHealingReceivedReductionPercent: 20 }],
+    ["神話·幻步短刀", "phantom-step-dagger", { phantomStepNextAttackCritRateBonusPercent: 50, phantomStepDefensePiercePercent: 20 }],
+    ["神話·虛空短刀", "void-dagger", { voidDaggerProcChancePercent: 25, voidDaggerOutgoingDamageReductionPercent: 25, voidDaggerDurationTurns: 2 }],
+    ["神話·林風弓", "forestwind-bow", { forestwindDamageBonusPerTurnPercent: 10, forestwindMaxDamageBonusPercent: 50 }],
+    ["神話·沙羽弓", "sandfeather-bow", { sandfeatherProcChancePercent: 30, sandfeatherAccuracyReductionPercent: 30, sandfeatherDurationTurns: 3 }],
+    ["神話·月弦弓", "moonstring-bow", { moonstringChargeIntervalTurns: 2, moonstringDefensePiercePercent: 40, moonstringNextEnemyAccuracyReductionPercent: 15 }],
+    ["神話·天穹弓", "firmament-bow", { firmamentProcChancePercent: 65, firmamentBonusDamagePercentStrength: 50 }],
+    ["神話·日輪弓", "sunwheel-bow", { sunwheelProcChancePercent: 50, sunwheelBurnPercentAttack: 5, sunwheelDurationTurns: 2, sunwheelCritRateBonusPercent: 10 }],
+    ["神話·木靈法杖", "nature-staff", { natureStaffHealChancePercent: 35, natureStaffHealPercentIntelligence: 20 }],
+    ["神話·藍晶法杖", "sapphire-staff", { sapphireStaffFreezeChancePercent: 30, sapphireStaffFreezeDurationTurns: 2, sapphireStaffDamageBonusVsFrozenPercent: 20 }],
+    ["神話·星語法杖", "starlight-staff", { starlightStaffCastsPerEcho: 2, starlightStaffEchoDamageBonusPercent: 50 }],
+    ["神話·炎脈法杖", "fire-vein-staff", { fireVeinMarksToBurst: 5, fireVeinAoeMagicAttackPercent: 135 }],
+    ["神話·創世法杖", "genesis-staff", { genesisStaffProcChancePercent: 40, genesisStaffBonusMagicDamage: 50, genesisStaffMaxAdditionalTargets: 3, genesisStaffParalysisChancePercent: 30, genesisStaffParalysisDurationTurns: 2 }],
+  ] as const;
+
+  it("maps all twenty mythic weapons and returns their requested values", () => {
+    for (const [name, id, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name), name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects, name).toMatchObject(effects);
+    }
+  });
+
+  it("does not change the corresponding legendary weapon values", () => {
+    expect(getEquipmentSpecialAbility("傳說·曙光劍", "傳說")?.effects).toMatchObject({
+      dawnProcChancePercent: 20,
+      dawnBonusDamagePercentAttack: 25,
+    });
+  });
+});
+
+describe("mythic set weapon ability variants", () => {
+  const cases = [
+    ["曙光聖衛·神話劍", "dawn-warden-sword", { dawnWardenSwordProcChancePercent: 30, dawnWardenSwordAoeDamagePercentAttack: 60 }],
+    ["曙光聖衛·神話短刀", "dawn-warden-dagger", { dawnWardenDaggerProcChancePercent: 35, dawnWardenDaggerEchoDamagePercentAttack: 50 }],
+    ["曙光聖衛·神話弓", "dawn-warden-bow", { dawnWardenBowDamageBonusPerTargetPercent: 15, dawnWardenBowMaxDamageBonusPercent: 60 }],
+    ["曙光聖衛·神話法杖", "dawn-warden-staff", { dawnWardenStaffDamageReductionPercent: 35 }],
+    ["影月獵行·神話劍", "moon-stalker-sword", { moonStalkerSwordCounterDamagePercentStrength: 70, moonStalkerSwordCounterDamageBonusPerSuccessPercent: 10, moonStalkerSwordHealingReductionPercent: 55 }],
+    ["影月獵行·神話短刀", "moon-stalker-dagger", { moonStalkerDaggerBonusDamagePercent: 40, moonStalkerDaggerDefensePiercePercent: 15 }],
+    ["影月獵行·神話弓", "moon-stalker-bow", { moonStalkerBowBlindAccuracyReductionPercent: 30, moonStalkerBowCritRateBonusPercent: 10 }],
+    ["影月獵行·神話法杖", "moon-stalker-staff", { moonStalkerStaffEnemyDamageReductionPercent: 25, moonStalkerStaffEnemyDefenseBonusPercent: 10, moonStalkerStaffBonusDamagePercent: 15 }],
+    ["星界賢者·神話劍", "astral-sage-sword", { astralSageSwordStrengthToMagicPercent: 30, astralSageSwordBurstChancePercent: 35, astralSageSwordBurstDamagePercentStrength: 60 }],
+    ["星界賢者·神話短刀", "astral-sage-dagger", { astralSageDaggerPoisonMaxHealthPercent: 5, astralSageDaggerDefenseReductionPercent: 20 }],
+    ["星界賢者·神話弓", "astral-sage-bow", { astralSageBowBonusDamagePercentIntelligence: 65, astralSageBowMagicResistancePiercePercent: 20 }],
+    ["星界賢者·神話法杖", "astral-sage-staff", { astralSageStaffCastsPerEcho: 2 }],
+    ["鐵壁巨神·神話劍", "titan-bastion-sword", { titanSwordTrueDamageDefensePercent: 70, titanSwordStunChanceOnCriticalPercent: 25 }],
+    ["鐵壁巨神·神話短刀", "titan-bastion-dagger", { titanDaggerCounterChancePercent: 35, titanDaggerDefenseReductionPercent: 20 }],
+    ["鐵壁巨神·神話弓", "titan-bastion-bow", { titanBowProcChancePercent: 30, titanBowDamageBonusDefensePercent: 80, titanBowEnemyDamageReductionPercent: 12 }],
+    ["鐵壁巨神·神話法杖", "titan-bastion-staff", { titanStaffShieldDefensePercent: 25, titanStaffAoeDamagePercentDefenseAndIntelligence: 30 }],
+    ["風暴劍魂·神話劍", "storm-sword-soul-sword", { stormSwordProcChancePercent: 30, stormSwordAoeDamagePercentStrength: 75 }],
+    ["風暴劍魂·神話短刀", "storm-sword-soul-dagger", { stormDaggerProcChancePercent: 40, stormDaggerTrueDamagePercentAttack: 60 }],
+    ["風暴劍魂·神話弓", "storm-sword-soul-bow", { stormBowProcChancePercent: 25, stormBowTrueDamagePercentAttack: 65 }],
+    ["風暴劍魂·神話法杖", "storm-sword-soul-staff", { stormStaffProcChancePercent: 35, stormStaffChainDamagePercentSkill: 60, stormStaffMaxAdditionalBounces: 2 }],
+    ["蒼龍天命·神話弓", "azure-dragon-bow", { azureDragonBowProcChancePercent: 35, azureDragonBowAoeDamagePercentStrengthAndIntelligence: 60, azureDragonBowCritDamageTakenBonusPercent: 30 }],
+  ] as const;
+
+  it("maps every mythic set weapon to its ability and uses the requested values", () => {
+    for (const [name, id, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name), name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.id, name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects, name).toMatchObject(effects);
+      const existsInDatabase = RPG_EQUIPMENT_TEMPLATES.some(
+        item => item.name === `${name}武器`
+      );
+      expect(existsInDatabase, name).toBe(name !== "蒼龍天命·神話弓");
     }
   });
 });

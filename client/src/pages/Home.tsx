@@ -230,6 +230,21 @@ import {
   type MythicLeggingsState,
 } from "../lib/mythic-leggings";
 import {
+  advanceAvalonStacks,
+  advanceRagnarokStacks,
+  canEndrealmSunder,
+  countAbyssalStatusKinds,
+  getAbyssalEyeBonuses,
+  getAvalonHeal,
+  getCosmicHeartBonuses,
+  getEndrealmSunderDamage,
+  getRagnarokDamageMultiplier,
+  initialMythicRelicState,
+  resolveChronoCast,
+  updateCreationCoreShield,
+  type MythicRelicState,
+} from "../lib/mythic-relics";
+import {
   getDailyMonsterRefreshKey,
   getNextDailyMonsterRefreshAt,
 } from "../lib/monster-refresh";
@@ -475,6 +490,8 @@ type BattleState = {
   weaponTimedBuffs?: WeaponTimedBuff[];
   leggingsPassiveState?: LeggingPassiveBattleState;
   mythicLeggingsState?: MythicLeggingsState;
+  mythicRelicState?: MythicRelicState;
+  cosmicHeartMythicCount?: number;
   galeSetLastEvasionTurn?: number;
   timeReversalUsed?: boolean;
   starCoreShield?: number;
@@ -4479,7 +4496,8 @@ export default function Home() {
   const scaleBattleAbility = (key: AbilityKey) =>
     Math.floor(
       battleCombatant.abilities[key] *
-        (1 + (azureDragonSetAbilityBonusPercent?.[key] ?? 0) / 100)
+        (1 + (azureDragonSetAbilityBonusPercent?.[key] ?? 0) / 100) *
+        (1 + getCosmicHeartBonuses(battle?.cosmicHeartMythicCount ?? 0).statBonusPercent / 100)
     );
   const battleAbilities: CharacterAbilities = {
     health: scaleBattleAbility("health"),
@@ -5982,10 +6000,18 @@ export default function Home() {
         ? Array.from({ length: 4 }, () =>
             Array.from({ length: 3 }, () => Math.random())
           )
-        : []
+          : []
     );
+    const cosmicHeartEquipped = battleEquippedItems.some(item =>
+      getEquipmentSpecialAbility(item.name, item.rarity, item.specialAbilityId)?.id === "cosmic-heart-authority"
+    );
+    const cosmicHeartBonuses = getCosmicHeartBonuses(
+      cosmicHeartEquipped ? battleEquippedItems.filter(item => item.rarity === "神話").length : 0
+    );
+    const cosmicHeartMythicCount = cosmicHeartBonuses.count;
+    const cosmicHeartStatMultiplier = 1 + cosmicHeartBonuses.statBonusPercent / 100;
     const azureDragonHealthMultiplier =
-      1 + azureDragonSetStatBonusPercent.health / 100;
+      (1 + azureDragonSetStatBonusPercent.health / 100) * cosmicHeartStatMultiplier;
     const battleMaximumHealth = Math.floor(
       combatant.abilities.health * azureDragonHealthMultiplier
     );
@@ -6044,6 +6070,8 @@ export default function Home() {
         azureDragonNextAttackBonusDamage: 0,
       },
       mythicLeggingsState: structuredClone(initialMythicLeggingsState),
+      mythicRelicState: structuredClone(initialMythicRelicState),
+      cosmicHeartMythicCount,
       galeSetLastEvasionTurn: 0,
       timeReversalUsed: false,
       starCoreShield: 0,
@@ -6806,6 +6834,16 @@ export default function Home() {
       stormSwordSoulSetStacksAtStart.length * 4 +
       (helmetAbility?.id === "moon-stalker-vision"
         ? (helmetAbility.effects.moonStalkerCriticalDamageBonusPercent ?? 20)
+        : 0) +
+      (amuletAbility?.id === "abyssal-eye-terror"
+        ? Math.min(
+            amuletAbility.effects.abyssalEyeCritDamageMaxBonusPercent ?? 60,
+            new Set([
+              ...(battle.playerStatuses ?? []).map(status => status.kind),
+              ...(battle.monsterStatuses ?? []).map(status => status.kind),
+            ]).size *
+              (amuletAbility.effects.abyssalEyeCritDamagePerStatusPercent ?? 12)
+          )
         : 0);
     const extraDefensePiercePercent = Math.min(
       100,
@@ -6910,7 +6948,10 @@ export default function Home() {
       (battle.monsterStatuses ?? []).reduce(
         (total, status) => total + (status.accuracyReductionPercent ?? 0),
         0
-      )
+      ) +
+        (amuletAbility?.id === "abyssal-eye-terror"
+          ? (amuletAbility.effects.abyssalEyeEnemyAccuracyReductionPercent ?? 6)
+          : 0)
     );
     const nightSetCurrentDodgeRate =
       capEffectiveDodgeRate(
@@ -6996,8 +7037,15 @@ export default function Home() {
       (damageType === "魔法" && battleAstralSageTwoPieceActive
         ? astralEnergyStacksForAction * 3
         : 0) +
+      (weaponAbility?.id === "astral-sage-staff" && arcaneEchoTriggered
+        ? 30
+        : 0) +
       (arcaneEchoTriggered && weaponAbility?.id === "starlight-staff"
         ? (weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30)
+        : 0) +
+      (amuletAbility?.id === "ragnarok-destruction-chain"
+        ? (battle.mythicRelicState?.ragnarok.stacks ?? 0) *
+          (amuletAbility.effects.ragnarokFinalDamageBonusPerTriggerPercent ?? 5)
         : 0) +
       mythicCalibrationStacks *
         (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10) +
@@ -9357,6 +9405,14 @@ export default function Home() {
         : 0,
       stormChestSingleTargetDamageReductionPercent,
       ironGuardDamageReductionPercent,
+      (amuletAbility?.id === "cosmic-heart-authority"
+        ? (battle.cosmicHeartMythicCount ?? 0) *
+          (amuletAbility.effects.cosmicHeartDamageReductionPerMythicPercent ?? 3)
+        : 0),
+      (amuletAbility?.id === "avalon-sacred-heart"
+        ? (battle.mythicRelicState?.avalon.stacks ?? 0) *
+          (amuletAbility.effects.avalonDamageReductionPerStackPercent ?? 5)
+        : 0),
       battleActiveLegendarySetBonuses.mountain
         ? MOUNTAIN_SET_BONUS.damageReductionPercent
         : 0,
