@@ -1534,7 +1534,7 @@ describe("mythic set weapon ability variants", () => {
       const existsInDatabase = RPG_EQUIPMENT_TEMPLATES.some(
         item => item.name === `${name}武器`
       );
-      expect(existsInDatabase, name).toBe(name !== "蒼龍天命·神話弓");
+      expect(existsInDatabase, name).toBe(true);
     }
   });
 });
