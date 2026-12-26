@@ -6461,6 +6461,15 @@ export default function Home() {
         )
     );
     const usedSkillIds = battle.usedSkillIds;
+    const relicStateAtStart = battle.mythicRelicState ?? structuredClone(initialMythicRelicState);
+    const chronoTriggered = Boolean(
+      amuletAbility?.id === "chrono-resonance" && selectedSkill && relicStateAtStart.chrono.ready
+    );
+    const chronoResolution = resolveChronoCast(
+      relicStateAtStart.chrono,
+      Boolean(amuletAbility?.id === "chrono-resonance" && selectedSkill && !actionLocked),
+      amuletAbility?.effects.chronoCastsRequired ?? 2
+    );
     const nextSkillCooldowns = Object.fromEntries(
       Object.entries(battle.skillCooldowns).map(([id, turns]) => [
         id,
@@ -6487,12 +6496,21 @@ export default function Home() {
         (astralSageVisionTriggered
           ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1)
           : 0);
-      nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered
+      nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered || chronoTriggered
         ? 0
         : Math.max(
             passiveCooldownReduction > 0 || astralSageVisionTriggered ? 0 : 1,
             selectedSkill.cooldownTurns - cooldownReduction
           );
+    }
+    if (chronoTriggered) {
+      for (const [cooldownSkillId, turnsRemaining] of Object.entries(nextSkillCooldowns)) {
+        nextSkillCooldowns[cooldownSkillId] = Math.max(
+          0,
+          turnsRemaining - (amuletAbility?.effects.chronoCooldownReductionTurns ?? 1)
+        );
+      }
+      if (selectedSkill) nextSkillCooldowns[selectedSkill.id] = 0;
     }
     const activeBuffLayers = getBattleBuffLayers(battle);
     const newActiveBuff =
@@ -6576,6 +6594,10 @@ export default function Home() {
         ? []
         : (battle.playerStatuses ?? [])
     );
+    const creationCoreShieldAtStart =
+      amuletAbility?.id === "creation-core-source" && relicStateAtStart.creationCoreShield.turnsRemaining > 0
+        ? relicStateAtStart.creationCoreShield.amount
+        : 0;
     const titanHelmetShieldAtStart =
       titanBastionState.helmetShieldTurnsRemaining > 0
         ? titanBastionState.helmetShield
@@ -6626,8 +6648,11 @@ export default function Home() {
       battle.astralSageShield ?? 0,
       starCoreStatusShieldResolution.damageRemaining
     );
+    const creationCoreStatusShieldResolution = resolveStarCoreShieldDamage(
+      creationCoreShieldAtStart, astralStatusShieldResolution.damageRemaining
+    );
     const statusDamageAfterStarCoreShield =
-      astralStatusShieldResolution.damageRemaining;
+      creationCoreStatusShieldResolution.damageRemaining;
     const titanHelmetShieldAfterStatus =
       titanHelmetStatusShieldResolution.shieldRemaining;
     const titanGuardianShieldAfterStatus =
@@ -6948,10 +6973,7 @@ export default function Home() {
       (battle.monsterStatuses ?? []).reduce(
         (total, status) => total + (status.accuracyReductionPercent ?? 0),
         0
-      ) +
-        (amuletAbility?.id === "abyssal-eye-terror"
-          ? (amuletAbility.effects.abyssalEyeEnemyAccuracyReductionPercent ?? 6)
-          : 0)
+      )
     );
     const nightSetCurrentDodgeRate =
       capEffectiveDodgeRate(
@@ -7043,10 +7065,6 @@ export default function Home() {
       (arcaneEchoTriggered && weaponAbility?.id === "starlight-staff"
         ? (weaponAbility?.effects.starlightStaffEchoDamageBonusPercent ?? 30)
         : 0) +
-      (amuletAbility?.id === "ragnarok-destruction-chain"
-        ? (battle.mythicRelicState?.ragnarok.stacks ?? 0) *
-          (amuletAbility.effects.ragnarokFinalDamageBonusPerTriggerPercent ?? 5)
-        : 0) +
       mythicCalibrationStacks *
         (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10) +
       (omniscientVisionTriggered
@@ -7096,7 +7114,13 @@ export default function Home() {
           shopElixirDamageBonusPercent,
           activeBuff?.damageBonusPercent ?? 0,
         ]) *
-        (1 - physicalDamageReductionPercent / 100)
+        (1 - physicalDamageReductionPercent / 100) *
+        (amuletAbility?.id === "ragnarok-destruction-chain"
+          ? getRagnarokDamageMultiplier(
+              relicStateAtStart.ragnarok.stacks,
+              amuletAbility.effects.ragnarokFinalDamageBonusPerTriggerPercent ?? 5
+            )
+          : 1)
     );
     const dawnBowGroupSplitActive = shouldDawnWardenBowDistributeDamage(
       weaponAbility?.id === "dawn-warden-bow",
@@ -7338,14 +7362,12 @@ export default function Home() {
     const rawDamageWithMoonStalkerBonus = rawDamageDealt;
     const resistancePercent =
       damageType === "魔法"
-        ? Math.max(
-            0,
-            targetMagicResistance -
-              (battleCombatStats.magicPenetrationPercent ?? 0) -
-              (helmetAbility?.effects.dawnGuardianResistancePiercePercent ?? 0)
-          )
-        : targetPhysicalResistance -
-          (helmetAbility?.effects.dawnGuardianResistancePiercePercent ?? 0);
+        ? Math.max(0, targetMagicResistance - (battleCombatStats.magicPenetrationPercent ?? 0) -
+          (helmetAbility?.effects.dawnGuardianResistancePiercePercent ?? 0) -
+          (chronoTriggered ? (amuletAbility?.effects.chronoResistancePiercePercent ?? 20) : 0))
+        : Math.max(0, targetPhysicalResistance -
+          (helmetAbility?.effects.dawnGuardianResistancePiercePercent ?? 0) -
+          (chronoTriggered ? (amuletAbility?.effects.chronoResistancePiercePercent ?? 20) : 0));
     const astralSageSwordArcaneDamage = astralSageSwordBurstTriggered
       ? Math.max(
           1,
@@ -8509,11 +8531,58 @@ export default function Home() {
       );
       dawnWardenSanctuaryTargetsHit = dawnWardenSanctuaryDamageApplied > 0 ? 1 : 0;
     }
+    let relicExtraDamageApplied = 0;
+    const endrealmTriggered = Boolean(
+      weaponAbility?.id === "endrealm-sunder" &&
+        canEndrealmSunder(
+          battle.turn, relicStateAtStart.endrealmLastProcTurn,
+          targetMonsterHealth, healthAfterPlayerStatus,
+          weaponAbility.effects.endrealmTriggerIntervalTurns ?? 2
+        )
+    );
+    if (endrealmTriggered) {
+      const sunderDamage = getEndrealmSunderDamage(
+        targetMonsterMaxHealth, weaponAbility?.effects.endrealmTargetMaxHealthDamagePercent ?? 3
+      );
+      if (nextGroupMembers && targetGroupMember?.id) {
+        const result = applyMonsterGroupDamage(nextGroupMembers, sunderDamage, targetGroupMember.id);
+        nextGroupMembers = result.members;
+        relicExtraDamageApplied += result.totalDamageApplied;
+      } else if (!battle.groupMembers) {
+        relicExtraDamageApplied += Math.min(
+          sunderDamage, Math.max(0, battle.monsterHealth - primaryAppliedDamage - weaponAreaDamageApplied - starCreationDamageApplied - dawnWardenSanctuaryDamageApplied)
+        );
+      }
+    }
+    const ragnarokKillCount = battle.groupMembers && nextGroupMembers
+      ? battle.groupMembers.filter(previous => previous.health > 0 &&
+          (nextGroupMembers?.find(current => current.id === previous.id)?.health ?? 1) <= 0).length
+      : Number(primaryAppliedDamage + weaponAreaDamageApplied + starCreationDamageApplied + dawnWardenSanctuaryDamageApplied + relicExtraDamageApplied >= battle.monsterHealth);
+    const ragnarokTriggerCount = amuletAbility?.id === "ragnarok-destruction-chain"
+      ? Number(criticalHit && damageDealt > 0) + ragnarokKillCount
+      : 0;
+    const ragnarokAoeBaseDamage = ragnarokTriggerCount > 0
+      ? Math.max(1, Math.floor(damageDealt * (amuletAbility?.effects.ragnarokAoeDamagePercent ?? 30) / 100) * ragnarokTriggerCount)
+      : 0;
+    if (ragnarokAoeBaseDamage > 0 && nextGroupMembers) {
+      const result = applyMonsterGroupMappedAreaDamage(
+        nextGroupMembers,
+        () => ragnarokAoeBaseDamage
+      );
+      nextGroupMembers = result.members;
+      relicExtraDamageApplied += result.totalDamageApplied;
+    } else if (ragnarokAoeBaseDamage > 0 && !battle.groupMembers) {
+      relicExtraDamageApplied += Math.min(
+        ragnarokAoeBaseDamage,
+        Math.max(0, battle.monsterHealth - primaryAppliedDamage - weaponAreaDamageApplied - starCreationDamageApplied - dawnWardenSanctuaryDamageApplied - relicExtraDamageApplied)
+      );
+    }
     const rawAppliedDamage =
       primaryAppliedDamage +
       weaponAreaDamageApplied +
       starCreationDamageApplied +
-      dawnWardenSanctuaryDamageApplied;
+      dawnWardenSanctuaryDamageApplied +
+      relicExtraDamageApplied;
     const appliedDamage = applyFinalBossDamageModifiers(
       rawAppliedDamage,
       finalBossRestingThisTurn,
@@ -9173,7 +9242,9 @@ export default function Home() {
       statusesBeforeTick.reduce(
         (total, status) => total + (status.accuracyReductionPercent ?? 0),
         0
-      )
+      ) + (amuletAbility?.id === "abyssal-eye-terror"
+        ? (amuletAbility.effects.abyssalEyeEnemyAccuracyReductionPercent ?? 6)
+        : 0)
     );
     const currentEnemyAttackDodgeBonusPercent =
       weaponPassiveState.nextEnemyAttackDodgeBonusPercent +
@@ -9535,9 +9606,12 @@ export default function Home() {
       shopShieldAtStart,
       astralIncomingShieldResolution.damageRemaining
     );
+    const creationCoreShieldResolution = resolveStarCoreShieldDamage(
+      creationCoreStatusShieldResolution.shieldRemaining, shopShieldResolution.damageRemaining
+    );
     const myriadShieldResolution = resolveStarCoreShieldDamage(
       myriadShieldAtStart,
-      shopShieldResolution.damageRemaining
+      creationCoreShieldResolution.damageRemaining
     );
     const potentialDivineShieldResolution = resolveDivineShieldDamage(
       chestAbility,
@@ -10335,7 +10409,18 @@ export default function Home() {
     const totalDamageTaken =
       statusDamageActuallyTaken + slayingSelfDamage +
       (lethalProtectionTriggered || timeReversalTriggered || genesisChestReviveTriggered ? 0 : damageTaken);
-    const playerHealth = genesisChestReviveTriggered
+    const creationCoreShieldUpdate = amuletAbility?.id === "creation-core-source"
+      ? updateCreationCoreShield(
+          relicStateAtStart.creationCoreShield,
+          creationCoreShieldResolution.shieldRemaining,
+          battle.turn,
+          battle.damageDealt + appliedDamage + weaponAreaDamageApplied + starCreationDamageApplied + dawnWardenSanctuaryDamageApplied,
+          amuletAbility.effects.creationCoreIntervalTurns ?? 4,
+          amuletAbility.effects.creationCoreShieldDamagePercent ?? 20,
+          amuletAbility.effects.creationCoreShieldDurationTurns ?? 3
+        )
+      : { state: { amount: 0, turnsRemaining: 0 }, triggered: false };
+    const playerHealthBeforeAvalon = genesisChestReviveTriggered
       ? Math.floor(battleAbilities.health * ((chestAbility?.effects.genesisBodyHealPercent ?? 20) / 100))
       : Math.min(
           battleAbilities.health,
@@ -10353,6 +10438,26 @@ export default function Home() {
                 stormPhoenixLethalProtectionTriggered
               )) + shadowmoonDodgeHealing
         );
+    const avalonTookDamage = totalDamageTaken > 0;
+    const avalonStacksAfterTurn = amuletAbility?.id === "avalon-sacred-heart"
+      ? advanceAvalonStacks(
+          relicStateAtStart.avalon, avalonTookDamage, amuletAbility.effects.avalonMaxStacks ?? 4
+        )
+      : { stacks: 0 };
+    const avalonHeal = amuletAbility?.id === "avalon-sacred-heart" && !avalonTookDamage
+      ? getAvalonHeal(
+          playerHealthBeforeAvalon, battleAbilities.health,
+          amuletAbility.effects.avalonHealMissingHealthPercent ?? 14
+        )
+      : 0;
+    const playerHealth = Math.min(battleAbilities.health, playerHealthBeforeAvalon + avalonHeal);
+    const mythicRelicStateAfterTurn: MythicRelicState = {
+      creationCoreShield: creationCoreShieldUpdate.state,
+      avalon: avalonStacksAfterTurn,
+      ragnarok: advanceRagnarokStacks(relicStateAtStart.ragnarok, ragnarokTriggerCount),
+      chrono: chronoResolution.state,
+      endrealmLastProcTurn: endrealmTriggered ? battle.turn : relicStateAtStart.endrealmLastProcTurn,
+    };
     const nextAttackLifestealPercent = lethalProtectionTriggered
       ? lethalProtection.nextAttackLifestealPercent
       : actualDamageDealt > 0
@@ -10360,6 +10465,25 @@ export default function Home() {
         : pendingAttackLifestealPercent;
     const nextLogs = [
       ...logs,
+      ...(creationCoreShieldUpdate.triggered
+        ? [`【太初回溯】將本場累計傷害轉為 ${creationCoreShieldUpdate.state.amount} 點護盾，持續 3 回合。`]
+        : []),
+      ...(creationCoreShieldResolution.absorbedDamage > 0 || creationCoreStatusShieldResolution.absorbedDamage > 0
+        ? [`【太初回溯】創世護盾吸收 ${creationCoreShieldResolution.absorbedDamage + creationCoreStatusShieldResolution.absorbedDamage} 點傷害。`]
+        : []),
+      ...(avalonHeal > 0 || (amuletAbility?.id === "avalon-sacred-heart" && !avalonTookDamage)
+        ? [`【聖眷庇佑】未受傷，恢復 ${avalonHeal} 生命，聖佑 ${avalonStacksAfterTurn.stacks}/4 層。`]
+        : []),
+      ...(chronoTriggered
+        ? [`【Chrono 諧振】技能無視 20% 抗性，所有技能冷卻額外減少 1 回合。`]
+        : []),
+      ...(chronoResolution.state.ready && !chronoTriggered
+        ? [`【Chrono 諧振】已施放 2 次技能；下一次技能將觸發時光共鳴。`]
+        : []),
+      ...(endrealmTriggered ? [`【界限破襲】造成 ${getEndrealmSunderDamage(targetMonsterMaxHealth, weaponAbility?.effects.endrealmTargetMaxHealthDamagePercent ?? 3)} 點破甲傷害。`] : []),
+      ...(ragnarokTriggerCount > 0
+        ? [`【終局鎖鏈】觸發 ${ragnarokTriggerCount} 次，對敵方全體追加 ${ragnarokAoeBaseDamage} 傷害；最終傷害 +${ragnarokTriggerCount * (amuletAbility?.effects.ragnarokFinalDamageBonusPerTriggerPercent ?? 5)}%。`]
+        : []),
       ...(finalBossRestingThisTurn
         ? [
             `【最終魔王】休整回合：受到傷害降低 ${FINAL_BOSS_REST_DAMAGE_REDUCTION_PERCENT}%，回復 ${finalBossRestHealing} 點生命。`,
@@ -10611,6 +10735,7 @@ export default function Home() {
           weaponTimedBuffs: nextWeaponTimedBuffs,
           leggingsPassiveState: nextLeggingsPassiveState,
           mythicLeggingsState: mythicLeggingsStateAfterAction,
+          mythicRelicState: mythicRelicStateAfterTurn,
           starCoreShield: starCoreShieldAfterTurn,
           astralSageShield: astralSageShieldAfterTurn,
           dawnWardenShield: dawnWardenShieldAfterTurn,
@@ -10741,6 +10866,7 @@ export default function Home() {
         weaponTimedBuffs: nextWeaponTimedBuffs,
         leggingsPassiveState: nextLeggingsPassiveState,
         mythicLeggingsState: mythicLeggingsStateAfterAction,
+        mythicRelicState: mythicRelicStateAfterTurn,
         starCoreShield: starCoreShieldAfterTurn,
         astralSageShield: astralSageShieldAfterTurn,
         dawnWardenShield: dawnWardenShieldAfterTurn,
@@ -10892,6 +11018,7 @@ export default function Home() {
       mythicLeggingsState: timeReversalTriggered
         ? structuredClone(initialMythicLeggingsState)
         : mythicLeggingsStateAfterAction,
+      mythicRelicState: mythicRelicStateAfterTurn,
       starCoreShield: timeReversalTriggered ? 0 : starCoreShieldAfterTurn,
       astralSageShield: timeReversalTriggered ? 0 : astralSageShieldAfterTurn,
       shopShield: timeReversalTriggered ? 0 : shopShieldAfterTurn,
