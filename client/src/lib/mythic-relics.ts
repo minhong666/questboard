@@ -21,6 +21,14 @@ export const initialMythicRelicState: MythicRelicState = {
 const safeFloor = (value: number) =>
   Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 
+export function sumCombatDamage(...damageSources: number[]): number {
+  return damageSources.reduce(
+    (total, damage) =>
+      total + (Number.isFinite(damage) ? Math.max(0, damage) : 0),
+    0,
+  );
+}
+
 export function updateCreationCoreShield(
   state: CreationCoreShieldState,
   shieldAfterAbsorption: number,

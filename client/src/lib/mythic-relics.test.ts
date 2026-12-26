@@ -11,10 +11,16 @@ import {
   getRagnarokDamageMultiplier,
   initialMythicRelicState,
   resolveChronoCast,
+  sumCombatDamage,
   updateCreationCoreShield,
 } from "./mythic-relics";
 
 describe("mythic relic abilities", () => {
+  it("sums applied attack, retaliation, and damage-over-time without duplicate components", () => {
+    expect(sumCombatDamage(120, 18, 9)).toBe(147);
+    expect(sumCombatDamage(120, -18, Number.NaN, 9)).toBe(129);
+  });
+
   it("converts accumulated damage to a non-stacking three-turn shield every four turns", () => {
     const created = updateCreationCoreShield(initialMythicRelicState.creationCoreShield, 0, 4, 1234);
     expect(created).toEqual({ state: { amount: 246, turnsRemaining: 3 }, triggered: true });

@@ -241,6 +241,7 @@ import {
   getRagnarokDamageMultiplier,
   initialMythicRelicState,
   resolveChronoCast,
+  sumCombatDamage,
   updateCreationCoreShield,
   type MythicRelicState,
 } from "../lib/mythic-relics";
@@ -6496,7 +6497,7 @@ export default function Home() {
         (astralSageVisionTriggered
           ? (helmetAbility?.effects.astralSageCooldownReductionTurns ?? 1)
           : 0);
-      nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered || chronoTriggered
+      nextSkillCooldowns[selectedSkill.id] = arcaneEchoTriggered || omniscientVisionTriggered
         ? 0
         : Math.max(
             passiveCooldownReduction > 0 || astralSageVisionTriggered ? 0 : 1,
@@ -6504,13 +6505,13 @@ export default function Home() {
           );
     }
     if (chronoTriggered) {
-      for (const [cooldownSkillId, turnsRemaining] of Object.entries(nextSkillCooldowns)) {
-        nextSkillCooldowns[cooldownSkillId] = Math.max(
-          0,
-          turnsRemaining - (amuletAbility?.effects.chronoCooldownReductionTurns ?? 1)
-        );
-      }
-      if (selectedSkill) nextSkillCooldowns[selectedSkill.id] = 0;
+      Object.assign(
+        nextSkillCooldowns,
+        reduceSkillCooldownsByTurns(
+          nextSkillCooldowns,
+          amuletAbility?.effects.chronoCooldownReductionTurns ?? 1
+        )
+      );
     }
     const activeBuffLayers = getBattleBuffLayers(battle);
     const newActiveBuff =
@@ -9885,7 +9886,7 @@ export default function Home() {
             dawnArmorStacksAtStart + (damageTaken > 0 ? 1 : 0)
           )
         : 0;
-    const groupMembersAfterDawnReflection = nextGroupMembers
+    const groupRetaliationDamageResult = nextGroupMembers
       ? applyMonsterGroupDamage(
           nextGroupMembers,
           moonStalkerCounterDamage +
@@ -9894,8 +9895,9 @@ export default function Home() {
             earthPulseReflectDamage +
             voidRiftCounterDamage,
           targetGroupMember?.id
-        ).members
+        )
       : undefined;
+    const groupMembersAfterDawnReflection = groupRetaliationDamageResult?.members;
     const lifestealMonster = groupMembersAfterDawnReflection?.find(
       member => member.health > 0
     );
@@ -9927,6 +9929,7 @@ export default function Home() {
       groupMembersAfterDawnReflection?.find(
         member => member.id === targetGroupMember?.id && member.health > 0
       )?.id ?? lifestealMonster?.id;
+    let sunEmberDamageApplied = 0;
     const groupMembersAfterLifesteal = groupMembersAfterDawnReflection?.map(
       member => {
         const healedHealth =
@@ -9940,7 +9943,9 @@ export default function Home() {
                 mythicLeggingsState.burnByEnemy[member.id] ?? 0
               )
             : 0;
-        return { ...member, health: Math.max(0, healedHealth - burnDamage) };
+        const appliedBurnDamage = Math.min(Math.max(0, healedHealth), burnDamage);
+        sunEmberDamageApplied += appliedBurnDamage;
+        return { ...member, health: Math.max(0, healedHealth - appliedBurnDamage) };
       }
     );
     const monsterHealthAfterLifesteal = groupMembersAfterLifesteal
@@ -9962,6 +9967,41 @@ export default function Home() {
               sunEmberBurnTickDamage
           )
         );
+    const singleMonsterHealthBeforeBurn = Math.max(
+      0,
+      Math.min(
+        monster.health,
+        monsterHealth +
+          monsterLifestealHealing -
+          moonStalkerCounterDamage -
+          dawnWardenReflectionDamage -
+          titanDaggerCounterDamage -
+          earthPulseReflectDamage -
+          voidRiftCounterDamage
+      )
+    );
+    const retaliationDamageApplied =
+      groupRetaliationDamageResult?.totalDamageApplied ??
+      Math.min(
+        Math.floor(
+          sumCombatDamage(
+            moonStalkerCounterDamage,
+            dawnWardenReflectionDamage,
+            titanDaggerCounterDamage,
+            earthPulseReflectDamage,
+            voidRiftCounterDamage
+          )
+        ),
+        Math.max(0, Math.min(monster.health, monsterHealth))
+      );
+    const actualSunEmberDamageApplied = groupMembersAfterLifesteal
+      ? sunEmberDamageApplied
+      : Math.min(singleMonsterHealthBeforeBurn, sunEmberBurnTickDamage);
+    const turnDamageDealt = sumCombatDamage(
+      appliedDamage,
+      retaliationDamageApplied,
+      actualSunEmberDamageApplied
+    );
     const nextPlayerStatuses =
       leggingsAbility?.effects.titanLeggingsImmuneToNegativeStatuses
         ? []
@@ -10414,7 +10454,7 @@ export default function Home() {
           relicStateAtStart.creationCoreShield,
           creationCoreShieldResolution.shieldRemaining,
           battle.turn,
-          battle.damageDealt + appliedDamage + weaponAreaDamageApplied + starCreationDamageApplied + dawnWardenSanctuaryDamageApplied,
+          sumCombatDamage(battle.damageDealt, turnDamageDealt),
           amuletAbility.effects.creationCoreIntervalTurns ?? 4,
           amuletAbility.effects.creationCoreShieldDamagePercent ?? 20,
           amuletAbility.effects.creationCoreShieldDurationTurns ?? 3
@@ -10813,11 +10853,7 @@ export default function Home() {
             ...nextLogs,
             `你被${monster.name}擊倒了！只損失一半金幣；能力、等級、經驗與點數不受影響。`,
           ],
-          damageDealt:
-            battle.damageDealt +
-            appliedDamage +
-            dawnWardenReflectionDamage +
-            titanDaggerCounterDamage,
+          damageDealt: sumCombatDamage(battle.damageDealt, turnDamageDealt),
           damageTaken: nextDamageTaken,
           criticalHits,
           dodges: dodges + (playerEvaded ? 1 : 0),
@@ -10933,11 +10969,7 @@ export default function Home() {
           ...nextLogs,
           `你被${monster.name}擊倒了！只損失一半金幣；能力、等級、經驗與點數不受影響。`,
         ],
-        damageDealt:
-          battle.damageDealt +
-          appliedDamage +
-          dawnWardenReflectionDamage +
-          titanDaggerCounterDamage,
+        damageDealt: sumCombatDamage(battle.damageDealt, turnDamageDealt),
         damageTaken: nextDamageTaken,
         criticalHits,
         dodges: dodges + (playerEvaded ? 1 : 0),
@@ -10958,8 +10990,7 @@ export default function Home() {
     }
     showBattleFx({
       action: actionLocked ? "idle" : selectedSkill ? "skill" : "attack",
-      monsterDamage:
-        appliedDamage + dawnWardenReflectionDamage + titanDaggerCounterDamage,
+      monsterDamage: turnDamageDealt,
       playerDamage: totalDamageTaken,
       healing:
         lifestealHealing +
@@ -11128,8 +11159,7 @@ export default function Home() {
             : Math.max(0, (battle.actionLockTurns ?? 0) - 1),
       turn: battle.turn + 1,
       logs: nextLogs,
-      damageDealt:
-        battle.damageDealt + appliedDamage + dawnWardenReflectionDamage,
+      damageDealt: sumCombatDamage(battle.damageDealt, turnDamageDealt),
       damageTaken: nextDamageTaken,
       criticalHits,
       dodges: dodges + (playerEvaded ? 1 : 0),
