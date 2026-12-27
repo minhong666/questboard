@@ -1421,7 +1421,7 @@ export function getEquipmentSpecialAbility(
     "storm-sword-soul-dagger": { stormDaggerProcChancePercent: 40, stormDaggerTrueDamagePercentAttack: 60 },
     "storm-sword-soul-bow": { stormBowTrueDamagePercentAttack: 65 },
     "storm-sword-soul-staff": { stormStaffProcChancePercent: 35, stormStaffChainDamagePercentSkill: 60 },
-    "azure-dragon-bow": { azureDragonBowAoeDamagePercentStrengthAndIntelligence: 60, azureDragonBowCritDamageTakenBonusPercent: 30 },
+    "azure-dragon-bow": { azureDragonBowProcChancePercent: 35, azureDragonBowAoeDamagePercentStrengthAndIntelligence: 60, azureDragonBowCritDamageTakenBonusPercent: 30, azureDragonBowDurationTurns: 2 },
   };
   const mythicWeaponDescriptions: Record<string, string> = {
     "神話·曙光劍": "攻擊有 25% 機率額外造成攻擊力 35% 的傷害。",

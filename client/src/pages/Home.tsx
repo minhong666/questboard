@@ -397,6 +397,7 @@ const SOUL_TRIAL_SPECIALIZATION = getSpecialization(
 type MonsterRequirements = Partial<Record<AbilityKey, number>>;
 type MonsterElementalAttack = {
   element: SkillStatusEffect["element"];
+  damageType?: "物理" | "魔法";
   damagePercent: number;
   durationTurns: number;
   skillDamagePercent: number;
@@ -608,6 +609,7 @@ type BattleStatus = {
   magicResistanceReductionPercent?: number;
   incomingDamageTakenBonusPercent?: number;
   critDamageTakenBonusPercent?: number;
+  skipTickOnce?: boolean;
 };
 type BattleFx = {
   id: number;
@@ -681,6 +683,7 @@ function applyBattleStatusEffects(
         existing.critDamageTakenBonusPercent ?? 0,
         effect.critDamageTakenBonusPercent ?? 0
       );
+      existing.skipTickOnce = existing.skipTickOnce || effect.skipTickOnce;
     } else {
       next.push({
         kind: effect.kind,
@@ -700,6 +703,7 @@ function applyBattleStatusEffects(
         magicResistanceReductionPercent: effect.magicResistanceReductionPercent,
         incomingDamageTakenBonusPercent: effect.incomingDamageTakenBonusPercent,
         critDamageTakenBonusPercent: effect.critDamageTakenBonusPercent,
+        skipTickOnce: effect.skipTickOnce,
       });
     }
   }
@@ -713,6 +717,9 @@ function tickBattleStatuses(statuses: BattleStatus[]) {
   const labels: string[] = [];
   const nextStatuses = statuses
     .map(status => {
+      if (status.skipTickOnce) {
+        return { ...status, skipTickOnce: false };
+      }
       if (
         status.kind === "冰凍" ||
         status.kind === "石化" ||
@@ -6415,8 +6422,7 @@ export default function Home() {
       weaponAbility?.id,
       Boolean(selectedSkill),
       selectedSkill?.effectType,
-      weaponPassiveState.arcaneEchoReady,
-      selectedSkill?.healPercentMaxHealth ?? 0
+      weaponPassiveState.arcaneEchoReady
     );
     const arcaneEchoThreshold =
       weaponAbility?.id === "astral-sage-staff"
@@ -6893,9 +6899,12 @@ export default function Home() {
         : 0;
     const monsterUsesSkill = Boolean(
       !monsterStunned &&
-        monster.elementalAttack &&
-        (battle.monsterSkillCooldown ?? 0) <= 0
+      monster.elementalAttack &&
+      (battle.monsterSkillCooldown ?? 0) <= 0
     );
+    const incomingMonsterDamageType = monsterUsesSkill
+      ? monster.elementalAttack?.damageType ?? "魔法"
+      : "物理";
     const monsterAttackMultiplier = monsterUsesSkill
       ? (monster.elementalAttack?.skillDamagePercent ?? 100) / 100
       : 1;
@@ -7278,6 +7287,7 @@ export default function Home() {
     const firmamentBonusDamage =
       criticalHit &&
       isDamageAction &&
+      baseRawDamageDealt > 0 &&
       weaponAbility?.id === "firmament-bow" &&
       rollPercentChance(
         weaponAbility.effects.firmamentProcChancePercent ?? 50
@@ -7287,6 +7297,16 @@ export default function Home() {
               ((weaponAbility.effects.firmamentBonusDamagePercentStrength ??
                 50) /
                 100)
+          )
+        : 0;
+    const firmamentBonusPhysicalDamage =
+      firmamentBonusDamage > 0
+        ? applyMonsterResistanceToDamage(
+            Math.max(
+              0,
+              firmamentBonusDamage - getDefenseReduction(targetDefenseAfterDebuff)
+            ),
+            targetPhysicalResistance
           )
         : 0;
     const galeLeggingBonusRawDamage =
@@ -7336,7 +7356,6 @@ export default function Home() {
       baseRawDamageDealt > 0 && !instantExecute
         ? baseRawDamageDealt +
           dawnBonusDamage +
-          firmamentBonusDamage +
           galeLeggingBonusAfterDefense +
           stormLeggingsBonusAfterDefense +
           azureDragonLeggingsBonusAfterDefense +
@@ -7351,9 +7370,18 @@ export default function Home() {
           weaponAbility.effects.moonStalkerDaggerDoubleStrikeChancePercent ?? 35
         )
     );
+    const moonStalkerDaggerOriginalDamageBeforeDefense = selectedSkill
+      ? calculateSpecialSkillDamage(
+          buffedPlayerDamage,
+          0,
+          skillWithWeaponPierce ?? selectedSkill
+        ) *
+        skillHitCount *
+        skillCastCount
+      : buffedPlayerDamage;
     const moonStalkerDaggerBonusDamage = moonStalkerDaggerDoubleStrikeTriggered
       ? calculateMoonStalkerDaggerBonusPhysicalDamage(
-          baseRawDamageDealt,
+          moonStalkerDaggerOriginalDamageBeforeDefense,
           weaponAbility?.effects.moonStalkerDaggerBonusDamagePercent ?? 25,
           targetDefenseAfterDebuff,
           weaponAbility?.effects.moonStalkerDaggerDefensePiercePercent ?? 10,
@@ -7472,6 +7500,7 @@ export default function Home() {
                 rawDamageWithMoonStalkerBonus,
                 resistancePercent
               )) +
+          firmamentBonusPhysicalDamage +
           moonStalkerDaggerBonusDamage +
           astralSageSwordArcaneDamage +
           astralSageBowArcaneDamage +
@@ -7499,6 +7528,14 @@ export default function Home() {
       weaponAbility?.id === "storm-sword-soul-bow" &&
         weaponHitLanded &&
         rollPercentChance(weaponAbility.effects.stormBowProcChancePercent ?? 25)
+    );
+    const azureDragonBowTriggered = Boolean(
+      weaponAbility?.id === "azure-dragon-bow" &&
+        criticalHit &&
+        weaponHitLanded &&
+        rollPercentChance(
+          weaponAbility.effects.azureDragonBowProcChancePercent ?? 35
+        )
     );
     const stormStaffChainTriggered = Boolean(
       weaponAbility?.id === "storm-sword-soul-staff" &&
@@ -7694,6 +7731,22 @@ export default function Home() {
           weaponAbility.effects.genesisStaffProcChancePercent ?? 25
         )
     );
+    const genesisChainTargetCount = Math.min(
+      battle.groupMembers
+        ? getLivingMonsterGroupMembers(battle.groupMembers).length
+        : 1,
+      1 + (weaponAbility?.effects.genesisStaffMaxAdditionalTargets ?? 3)
+    );
+    const genesisChainTargetMemberIds = battle.groupMembers
+      ? [
+          ...(targetGroupMember ? [targetGroupMember] : []),
+          ...getLivingMonsterGroupMembers(battle.groupMembers).filter(
+            member => member.id !== targetGroupMember?.id
+          ),
+        ]
+          .slice(0, genesisChainTargetCount)
+          .map(member => member.id)
+      : [];
     const sunwheelTriggered = Boolean(
       weaponAbility?.id === "sunwheel-bow" &&
         weaponHitLanded &&
@@ -8000,14 +8053,7 @@ export default function Home() {
       });
     }
     if (genesisChainTriggered) {
-      const livingChainTargets = battle.groupMembers
-        ? getLivingMonsterGroupMembers(battle.groupMembers).length
-        : 1;
-      const chainTargetCount = Math.min(
-        livingChainTargets,
-        1 + (weaponAbility?.effects.genesisStaffMaxAdditionalTargets ?? 3)
-      );
-      for (let index = 0; index < chainTargetCount; index += 1) {
+      for (let index = 0; index < genesisChainTargetCount; index += 1) {
         if (
           rollPercentChance(
             weaponAbility?.effects.genesisStaffParalysisChancePercent ?? 15
@@ -8018,10 +8064,11 @@ export default function Home() {
             element: "雷電",
             chance: 1,
             durationTurns:
-              weaponAbility?.effects.genesisStaffParalysisDurationTurns ?? 1,
+              (weaponAbility?.effects.genesisStaffParalysisDurationTurns ?? 1) +
+              1,
             damagePerTurn: 0,
+            targetMonsterMemberId: genesisChainTargetMemberIds[index],
           });
-          break;
         }
       }
     }
@@ -8077,13 +8124,25 @@ export default function Home() {
         critDamageTakenBonusPercent: 20,
       });
     }
+    if (azureDragonBowTriggered) {
+      weaponStatusEffects.push({
+        kind: "虛弱",
+        element: "火焰",
+        chance: 1,
+        durationTurns:
+          (weaponAbility?.effects.azureDragonBowDurationTurns ?? 2) + 1,
+        damagePerTurn: 0,
+        critDamageTakenBonusPercent:
+          weaponAbility?.effects.azureDragonBowCritDamageTakenBonusPercent ??
+          30,
+      });
+    }
     const arcaneSkillCastThisTurn =
       !actionLocked &&
       isArcaneEchoEligibleSkill(
         weaponAbility?.id,
         Boolean(selectedSkill),
-        selectedSkill?.effectType,
-        selectedSkill?.healPercentMaxHealth ?? 0
+        selectedSkill?.effectType
       );
     const arcaneNextCastCount =
       weaponPassiveState.arcaneSkillCastsSinceEcho +
@@ -8228,6 +8287,7 @@ export default function Home() {
       astralMeteorTriggered ||
       fireVeinBurstTriggered ||
       genesisChainTriggered ||
+      azureDragonBowTriggered ||
       stormStaffChainTriggered
         ? "魔法"
         : "物理";
@@ -8245,10 +8305,10 @@ export default function Home() {
               basePlayerDamage *
                 ((weaponAbility?.effects.starrealmAoeAttackPercent ?? 80) / 100)
             )
-          : fireVeinBurstTriggered
-            ? Math.round(
-                basePlayerDamage *
-                  ((weaponAbility?.effects.fireVeinAoeMagicAttackPercent ??
+            : fireVeinBurstTriggered
+              ? Math.round(
+                  getMagicAttackDamage(battleAbilities) *
+                    ((weaponAbility?.effects.fireVeinAoeMagicAttackPercent ??
                     100) /
                     100)
               )
@@ -8266,7 +8326,16 @@ export default function Home() {
                         .stormStaffChainDamagePercentSkill ?? 50) /
                         100)
                   )
-                : genesisChainTriggered
+                : azureDragonBowTriggered
+                  ? Math.round(
+                      (battleAbilities.strength +
+                        battleAbilities.intelligence) *
+                        ((weaponAbility?.effects
+                          .azureDragonBowAoeDamagePercentStrengthAndIntelligence ??
+                          60) /
+                          100)
+                    )
+                  : genesisChainTriggered
                   ? (weaponAbility?.effects.genesisStaffBonusMagicDamage ?? 30)
                   : 0;
     const weaponAreaResistancePercent =
@@ -8284,7 +8353,7 @@ export default function Home() {
         ? Math.max(
             1,
             Math.round(
-              (astralMeteorTriggered
+              (astralMeteorTriggered || genesisChainTriggered
                 ? weaponAreaRawDamage
                 : Math.max(
                     1,
@@ -8302,7 +8371,31 @@ export default function Home() {
         : Number.POSITIVE_INFINITY;
     let weaponAreaDamageApplied = 0;
     let dawnBowAreaTargetsHit = 0;
-    if (astralMeteorTriggered && nextGroupMembers) {
+    let titanStaffFieldDamageApplied = 0;
+    if (azureDragonBowTriggered && nextGroupMembers) {
+      const azureDragonAreaResult = applyMonsterGroupMappedAreaDamage(
+        nextGroupMembers,
+        member => {
+          const memberMagicResistance = Math.max(
+            0,
+            (member.magicResistancePercent ??
+              monster.magicResistancePercent ??
+              0) - (battleCombatStats.magicPenetrationPercent ?? 0)
+          );
+          const rawDamage = Math.max(
+            1,
+            weaponAreaRawDamage -
+              getDefenseReduction(member.defense ?? targetMonsterDefense)
+          );
+          return applyMonsterResistanceToDamage(
+            rawDamage,
+            memberMagicResistance
+          );
+        }
+      );
+      nextGroupMembers = azureDragonAreaResult.members;
+      weaponAreaDamageApplied = azureDragonAreaResult.totalDamageApplied;
+    } else if (astralMeteorTriggered && nextGroupMembers) {
       const meteorResult = applyMonsterGroupMappedAreaDamage(
         nextGroupMembers,
         member => {
@@ -8322,6 +8415,37 @@ export default function Home() {
       weaponAreaDamageApplied = meteorResult.totalDamageApplied;
     } else if (astralMeteorTriggered && !battle.groupMembers) {
       weaponAreaDamageApplied = weaponAreaDamagePerTarget;
+    } else if (genesisChainTriggered && nextGroupMembers) {
+      const genesisAreaResult = applyMonsterGroupMappedAreaDamage(
+        nextGroupMembers,
+        member => {
+          if (!genesisChainTargetMemberIds.includes(member.id)) return 0;
+          const memberMagicResistance = Math.max(
+            0,
+            (member.magicResistancePercent ??
+              monster.magicResistancePercent ??
+              0) - (battleCombatStats.magicPenetrationPercent ?? 0)
+          );
+          return applyMonsterResistanceToDamage(
+            weaponAreaRawDamage,
+            memberMagicResistance
+          );
+        }
+      );
+      nextGroupMembers = genesisAreaResult.members;
+      weaponAreaDamageApplied = genesisAreaResult.totalDamageApplied;
+    } else if (genesisChainTriggered && !battle.groupMembers) {
+      weaponAreaDamageApplied = Math.min(
+        applyMonsterResistanceToDamage(
+          weaponAreaRawDamage,
+          Math.max(
+            0,
+            targetMagicResistance -
+              (battleCombatStats.magicPenetrationPercent ?? 0)
+          )
+        ),
+        Math.max(0, battle.monsterHealth - primaryAppliedDamage)
+      );
     } else if (weaponAreaDamagePerTarget > 0 && nextGroupMembers) {
       const areaDamageResult = applyMonsterGroupAreaDamage(
         nextGroupMembers,
@@ -8366,6 +8490,7 @@ export default function Home() {
         }
       );
       nextGroupMembers = staffFieldResult.members;
+      titanStaffFieldDamageApplied = staffFieldResult.totalDamageApplied;
       weaponAreaDamageApplied += staffFieldResult.totalDamageApplied;
     } else if (titanStaffFieldRawDamage > 0 && !battle.groupMembers) {
       const resistance = Math.max(
@@ -8377,13 +8502,14 @@ export default function Home() {
         1,
         Math.round(titanStaffFieldRawDamage * (1 - resistance / 100))
       );
-      weaponAreaDamageApplied += Math.min(
+      titanStaffFieldDamageApplied = Math.min(
         fieldDamage,
         Math.max(
           0,
           battle.monsterHealth - primaryAppliedDamage - weaponAreaDamageApplied
         )
       );
+      weaponAreaDamageApplied += titanStaffFieldDamageApplied;
     }
     if (stormBowTrueAoeTriggered && nextGroupMembers) {
       const stormBowAreaResult = applyMonsterGroupMappedAreaDamage(
@@ -8958,6 +9084,12 @@ export default function Home() {
       dawnWardenSanctuaryDamageApplied > 0
         ? `【聖光陣界】本回合對 ${dawnWardenSanctuaryTargetsHit} 個敵人造成 ${dawnWardenSanctuaryDamageApplied} 點光系傷害`
         : "",
+      azureDragonBowTriggered
+        ? `【${weaponAbility?.name}】蒼龍火焰命中全體，造成 ${weaponAreaDamageApplied} 點魔法傷害，敵人受到的暴擊傷害提高 ${weaponAbility?.effects.azureDragonBowCritDamageTakenBonusPercent ?? 30}%`
+        : "",
+      titanStaffFieldDamageApplied > 0
+        ? `【炎脈盾壁】熔岩陣對敵人造成 ${titanStaffFieldDamageApplied} 點火焰魔法傷害`
+        : "",
     ].filter(Boolean);
     const specialAbilityActionLog =
       specialAbilityActionLogs.length > 0
@@ -9405,7 +9537,7 @@ export default function Home() {
       ? eternalFortressRockStacksForTurn * (chestAbility.effects.eternalFortressDamageReductionPercentPerStack ?? 2) +
         (eternalFortressRockStacksForTurn >= (chestAbility.effects.eternalFortressMaxStacks ?? 10) ? (chestAbility.effects.eternalFortressMaxStackDamageReductionPercent ?? 10) : 0)
       : 0;
-    const equipmentResistancePercent = monsterUsesSkill
+    const equipmentResistancePercent = incomingMonsterDamageType === "魔法"
       ? activeHelmetEffects.magicResistancePercent + fortressReductionPercent +
         activeChestEffects.magicResistancePercent +
         activeLeggingsEffects.magicResistancePercent +
@@ -9454,7 +9586,7 @@ export default function Home() {
         ? (chestAbility.effects
             .stormChestSingleTargetDamageReductionAtMaxStacks ?? 15)
         : 0;
-    const ironGuardDamageReductionPercent = !monsterUsesSkill
+    const ironGuardDamageReductionPercent = incomingMonsterDamageType === "物理"
       ? weaponPassiveState.ironGuardStacks *
         (weaponAbility?.effects.ironGuardDamageReductionPercentPerStack ?? 10)
       : 0;
@@ -10290,7 +10422,7 @@ export default function Home() {
               chance: 1,
               durationTurns:
                 weaponAbility?.effects.moonStalkerEffectDurationTurns ?? 3,
-              damagePerTurn: 0,
+              damagePerTurn: Math.max(1, Math.round(moonStalkerCounterDamage * 0.05)),
               targetMonsterMemberId: targetGroupMember?.id,
               healingReceivedReductionPercent:
                 weaponAbility?.effects
@@ -10314,6 +10446,7 @@ export default function Home() {
                       100)
                 )
               ),
+              skipTickOnce: true,
             },
           ]
         : []),
@@ -10724,7 +10857,7 @@ export default function Home() {
         : []),
       ...(equipmentResistancePercent > 0 && finalIncomingDamageTaken > 0
         ? [
-            `${monsterUsesSkill ? "魔法" : "物理"}傷害抗性／減免 +${equipmentResistancePercent}%`,
+            `${incomingMonsterDamageType}傷害抗性／減免 +${equipmentResistancePercent}%`,
           ]
         : []),
       lethalProtectionTriggered
@@ -10735,7 +10868,7 @@ export default function Home() {
           ? `${monster.name}被${statusTick.controlLabel ?? "控制"}，無法反擊！`
           : playerEvaded
             ? `你閃過了${monster.name}的攻擊！${archerTalentLog}`
-            : `${monster.name}${monsterUsesSkill ? "施放火焰技能" : "普通攻擊"}造成 ${incomingDamageTaken} 傷害${monsterCritical ? "（暴擊！）" : ""}${burnApplied ? `；施加${monster.elementalAttack?.element}灼燒（每回合${Math.max(1, Math.round((incomingDamageTaken * (monster.elementalAttack?.damagePercent ?? 0)) / 100))} 傷害，持續${monster.elementalAttack?.durationTurns}回合；你的物理攻擊傷害降低${monster.elementalAttack?.damageReductionPercent}%` : ""}${monsterLifestealHealing ? `；吸血回復 ${monsterLifestealHealing} 生命` : ""}${archerTalentLog}`,
+            : `${monster.name}${monsterUsesSkill ? `施放${monster.elementalAttack?.element}技能` : "普通攻擊"}造成 ${incomingDamageTaken} ${incomingMonsterDamageType}傷害${monsterCritical ? "（暴擊！）" : ""}${burnApplied ? `；施加${monster.elementalAttack?.element}灼燒（每回合${Math.max(1, Math.round((incomingDamageTaken * (monster.elementalAttack?.damagePercent ?? 0)) / 100))} 傷害，持續${monster.elementalAttack?.durationTurns}回合；你的物理攻擊傷害降低${monster.elementalAttack?.damageReductionPercent}%` : ""}${monsterLifestealHealing ? `；吸血回復 ${monsterLifestealHealing} 生命` : ""}${archerTalentLog}`,
     ];
     const nextDamageTaken = battle.damageTaken + totalDamageTaken;
     if (playerHealth <= 0) {
@@ -16922,7 +17055,9 @@ export default function Home() {
                     </small>
                     <small>
                       物理減傷 +
-                      {(battle.weaponPassiveState?.ironGuardStacks ?? 0) * 10}%
+                      {(battle.weaponPassiveState?.ironGuardStacks ?? 0) *
+                        (getEquippedSpecialAbility("武器")?.effects
+                          .ironGuardDamageReductionPercentPerStack ?? 10)}%
                     </small>
                   </span>
                 )}
@@ -16946,8 +17081,14 @@ export default function Home() {
                   <span className="battle-effect battle-effect-buff">
                     <strong>獵影本能</strong>
                     <small>
-                      暴擊率、暴擊傷害各 +
-                      {(battle.weaponPassiveState?.hunterCritStacks ?? 0) * 15}%
+                      暴擊率 +
+                      {(battle.weaponPassiveState?.hunterCritStacks ?? 0) *
+                        (getEquippedSpecialAbility("武器")?.effects
+                          .hunterCritRateBonusPerCriticalPercent ?? 15)}%
+                      ，暴擊傷害 +
+                      {(battle.weaponPassiveState?.hunterCritStacks ?? 0) *
+                        (getEquippedSpecialAbility("武器")?.effects
+                          .hunterCritDamageBonusPerCriticalPercent ?? 15)}%
                     </small>
                   </span>
                 )}
