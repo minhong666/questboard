@@ -104,7 +104,8 @@ describe("legendary helmet abilities", () => {
       const hasMythicAbility =
         mythicName === "曙光聖衛·神話盔" ||
         mythicName === "影月獵行·神話盔" ||
-        mythicName === "星界賢者·神話盔";
+        mythicName === "星界賢者·神話盔" ||
+        mythicName === "鐵壁巨神·神話盔";
       expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBe(
         hasMythicAbility ? abilityId : undefined
       );
@@ -119,7 +120,7 @@ describe("legendary helmet abilities", () => {
     }
   });
 
-  it("applies the requested mythic dawn and moon set armor effects", () => {
+  it("applies the requested mythic Dawn, Moon, Astral Sage, and Titan Bastion armor effects", () => {
     const mythicItems = [
       ["曙光聖衛·神話盔", "dawn-guardian-vision", { dawnGuardianDefensePiercePercent: 20, dawnGuardianResistancePiercePercent: 20 }],
       ["曙光聖衛·神話胸甲", "dawn-guardian-armor", { dawnArmorDamageReductionPercentPerStack: 5, dawnArmorMaxStacks: 5, dawnArmorHealingReceivedPercentPerStack: 2, dawnArmorFullStackHealMaxHealthPercent: 5 }],
@@ -133,6 +134,10 @@ describe("legendary helmet abilities", () => {
       ["星界賢者·神話胸甲", "astral-sage-chest", { astralSageChestShieldConversionPercent: 10, astralSageChestHighHealthThresholdPercent: 70, astralSageChestDamageReductionPercent: 25, enemyDamageReductionAbove70HealthPercent: 25 }],
       ["星界賢者·神話護腿", "astral-sage-leggings", { astralSageLeggingsProcChancePercent: 50, astralSageLeggingsMaxStacks: 3, astralSageLeggingsAttackBonusPercent: 15, astralSageLeggingsDotDamagePercentIntelligence: 40, astralSageLeggingsDotDurationTurns: 3 }],
       ["星界賢者·神話徽記", "deep-sea-star-core", { deepSeaStarCoreHealthThresholdPercent: 40, deepSeaStarCoreShieldMaxHealthPercent: 25 }],
+      ["鐵壁巨神·神話盔", "titan-bastion-helmet", { titanHelmetShieldFromDamagePercent: 20, titanHelmetShieldDurationTurns: 3 }],
+      ["鐵壁巨神·神話胸甲", "titan-bastion-chest", { titanChestHitsToTrigger: 4, titanChestShieldDefenseMultiplier: 150, titanChestShieldDurationTurns: 2, titanChestCooldownTurns: 3, titanChestShieldNonStacking: true }],
+      ["鐵壁巨神·神話護腿", "titan-bastion-leggings", { titanLeggingsHealMaxHealthPercent: 5, titanLeggingsDefenseBonusPercent: 20, titanLeggingsImmuneToNegativeStatuses: true }],
+      ["鐵壁巨神·神話徽記", "titan-bastion-amulet", { titanAmuletDefenseToAttackPercent: 20, titanAmuletDamageBonusHigherHealthPercent: 15 }],
     ] as const;
 
     for (const [name, abilityId, effects] of mythicItems) {
@@ -283,7 +288,8 @@ describe("legendary legging abilities", () => {
       const mythicAbilityId =
         mythicSetName === "曙光聖衛·神話護腿" ||
         mythicSetName === "影月獵行·神話護腿" ||
-        mythicSetName === "星界賢者·神話護腿"
+        mythicSetName === "星界賢者·神話護腿" ||
+        mythicSetName === "鐵壁巨神·神話護腿"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
@@ -704,7 +710,8 @@ describe("legendary chest armor abilities", () => {
       const mythicAbilityId =
         mythicSetName === "曙光聖衛·神話胸甲" ||
         mythicSetName === "影月獵行·神話胸甲" ||
-        mythicSetName === "星界賢者·神話胸甲"
+        mythicSetName === "星界賢者·神話胸甲" ||
+        mythicSetName === "鐵壁巨神·神話胸甲"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
@@ -1335,7 +1342,7 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說盔",
         "titan-bastion-helmet",
         {
-          titanHelmetShieldFromDamagePercent: 5,
+          titanHelmetShieldFromDamagePercent: 10,
           titanHelmetShieldDurationTurns: 3,
         },
       ],
@@ -1373,9 +1380,10 @@ describe("Titan Bastion legendary passives", () => {
       expect(getEquipmentSpecialAbility(name, "傳說")?.effects).toMatchObject(
         effects
       );
-      expect(
-        getEquipmentSpecialAbility(name, "神話", abilityId)
-      ).toBeUndefined();
+      const mythicName = name.replace("傳說", "神話");
+      expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId)?.id).toBe(
+        abilityId
+      );
     }
   });
 

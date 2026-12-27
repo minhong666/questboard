@@ -344,6 +344,7 @@ export type EquipmentSpecialAbilityEffects = {
   titanChestShieldDefenseMultiplier?: number;
   titanChestShieldDurationTurns?: number;
   titanChestCooldownTurns?: number;
+  titanChestShieldNonStacking?: boolean;
   titanLeggingsHealMaxHealthPercent?: number;
   titanLeggingsDefenseBonusPercent?: number;
   titanLeggingsImmuneToNegativeStatuses?: boolean;
@@ -1031,9 +1032,9 @@ const legendaryAbilities: Partial<
   "titan-bastion-helmet": {
     id: "titan-bastion-helmet",
     name: "山脈硬化",
-    description: "受到傷害時，將該次傷害的 5% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
+    description: "受到傷害時，將該次傷害的 10% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
     effects: {
-      titanHelmetShieldFromDamagePercent: 5,
+      titanHelmetShieldFromDamagePercent: 10,
       titanHelmetShieldDurationTurns: 3,
     },
   },
@@ -1277,6 +1278,7 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "星界賢者·神話盔": "astral-sage-vision",
   永恆山脈巨盔: "low-health-resistance",
   "鐵壁巨神·傳說盔": "titan-bastion-helmet",
+  "鐵壁巨神·神話盔": "titan-bastion-helmet",
   鳳凰涅槃面具: "phoenix-rebirth",
   "風暴劍魂·傳說盔": "storm-sword-soul-helmet",
   天穹王盔: "high-health-dominance",
@@ -1292,6 +1294,7 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "星界賢者·神話胸甲": "astral-sage-chest",
   神聖守護者之壁: "sacred-wall",
   "鐵壁巨神·傳說胸甲": "titan-bastion-chest",
+  "鐵壁巨神·神話胸甲": "titan-bastion-chest",
   疾風劍聖法衣: "gale-dancer",
   "風暴劍魂·傳說胸甲": "storm-sword-soul-chest",
   神諭聖甲: "oracle-blessing",
@@ -1326,6 +1329,7 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "星界賢者·神話護腿": "astral-sage-leggings",
   永恆山脈護腿: "mountain-leggings",
   "鐵壁巨神·傳說護腿": "titan-bastion-leggings",
+  "鐵壁巨神·神話護腿": "titan-bastion-leggings",
   疾風劍聖護腿: "gale-leggings",
   "風暴劍魂·傳說護腿": "storm-sword-soul-leggings",
   影月護腿: "shadowmoon-leggings",
@@ -1343,6 +1347,7 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "影月獵行·傳說徽記": "moon-stalker-amulet",
   "影月獵行·神話徽記": "moon-stalker-amulet",
   "鐵壁巨神·傳說徽記": "titan-bastion-amulet",
+  "鐵壁巨神·神話徽記": "titan-bastion-amulet",
   "風暴劍魂·傳說徽記": "storm-sword-soul-amulet",
   "蒼龍天命·傳說徽記": "azure-dragon-amulet",
 };
@@ -1372,6 +1377,7 @@ export function getEquipmentSpecialAbility(
     "曙光聖衛·神話盔", "曙光聖衛·神話胸甲", "曙光聖衛·神話護腿", "曙光聖衛·神話徽記",
     "影月獵行·神話盔", "影月獵行·神話胸甲", "影月獵行·神話護腿", "影月獵行·神話徽記",
     "星界賢者·神話盔", "星界賢者·神話胸甲", "星界賢者·神話護腿", "星界賢者·神話徽記",
+    "鐵壁巨神·神話盔", "鐵壁巨神·神話胸甲", "鐵壁巨神·神話護腿", "鐵壁巨神·神話徽記",
     "創世核心·萬物之源 (極品)", "深淵之眼·終極恐懼 (極品)",
     "阿瓦隆之庇護·神聖之心 (極品)", "諸神黃昏·毀滅之鏈 (極品)",
     "時光之輪·永恆交響", "終界斬艦", "宇宙心印",
@@ -1409,6 +1415,10 @@ export function getEquipmentSpecialAbility(
     "astral-sage-chest": { astralSageChestShieldConversionPercent: 10, astralSageChestHighHealthThresholdPercent: 70, astralSageChestDamageReductionPercent: 25, enemyDamageReductionAbove70HealthPercent: 25 },
     "astral-sage-leggings": { astralSageLeggingsProcChancePercent: 50, astralSageLeggingsMaxStacks: 3, astralSageLeggingsAttackBonusPercent: 15, astralSageLeggingsDotDamagePercentIntelligence: 40, astralSageLeggingsDotDurationTurns: 3 },
     "deep-sea-star-core": { deepSeaStarCoreHealthThresholdPercent: 40, deepSeaStarCoreShieldMaxHealthPercent: 25 },
+    "titan-bastion-helmet": { titanHelmetShieldFromDamagePercent: 20, titanHelmetShieldDurationTurns: 3 },
+    "titan-bastion-chest": { titanChestHitsToTrigger: 4, titanChestShieldDefenseMultiplier: 150, titanChestShieldDurationTurns: 2, titanChestCooldownTurns: 3, titanChestShieldNonStacking: true },
+    "titan-bastion-leggings": { titanLeggingsHealMaxHealthPercent: 5, titanLeggingsDefenseBonusPercent: 20, titanLeggingsImmuneToNegativeStatuses: true },
+    "titan-bastion-amulet": { titanAmuletDefenseToAttackPercent: 20, titanAmuletDamageBonusHigherHealthPercent: 15 },
     "dawn-sword": { dawnProcChancePercent: 25, dawnBonusDamagePercentAttack: 35 },
     "iron-guard-sword": { ironGuardProcChancePercent: 55, ironGuardDamageReductionPercentPerStack: 15, ironGuardMaxStacks: 3, ironGuardDurationTurns: 3 },
     "moonshadow-sword": { moonshadowProcChancePercent: 25, moonshadowDodgeRateBonusPercent: 10, moonshadowNextAttackDamageBonusPercent: 20 },
@@ -1463,6 +1473,10 @@ export function getEquipmentSpecialAbility(
     "星界賢者·神話胸甲": "受到攻擊時將所受傷害的 10% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 25%。",
     "星界賢者·神話護腿": "施放攻擊後有 50% 機率留下星光殘留：攻擊提高 15%，最多 3 層；目標每回合受到相當於智力 40% 的奧術傷害，持續 3 回合。",
     "星界賢者·神話徽記": "生命低於 40% 時觸發深海庇護，獲得最大生命值 25% 的護盾。",
+    "鐵壁巨神·神話盔": "受到傷害時，將該次傷害的 20% 轉化為護盾，持續 3 回合；護盾不可疊加。",
+    "鐵壁巨神·神話胸甲": "每受擊 4 次，獲得總防禦力 150% 的護盾，持續 2 回合；冷卻 3 回合，護盾不可疊加。",
+    "鐵壁巨神·神話護腿": "免疫所有負面與控制效果；每回合恢復最大生命值 5%，防禦力提高 20%。",
+    "鐵壁巨神·神話徽記": "將總防禦力的 20% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 15%。",
     "神話·曙光劍": "攻擊有 25% 機率額外造成攻擊力 35% 的傷害。",
     "神話·鐵衛劍": "普通攻擊或施放物理技能後有 55% 機率獲得 1 層鐵壁防禦；每層使受到的物理傷害降低 15%，最多 3 層，持續 3 回合。",
     "神話·月影劍": "暴擊時有 25% 機率使下一次敵方攻擊前閃避率提高 10%，並使下一次成功命中的攻擊傷害提高 20%。",

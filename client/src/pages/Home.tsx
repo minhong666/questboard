@@ -4037,28 +4037,30 @@ export default function Home() {
     state.abilities.strength +
     classDefinition.bonuses.strength +
     equipmentBonuses.abilities.strength;
+  const achievementStatBonus = getAchievementStatBonus(
+    globalPermanentStatAchievementIds
+  );
+  const titanBastionDefenseBeforeAmulet = Math.round(
+    (state.abilities.defense +
+      achievementStatBonus.defense +
+      classDefinition.bonuses.defense +
+      equipmentBonuses.abilities.defense) *
+      (equippedLeggingsAbility?.id === "titan-bastion-leggings"
+        ? 1 +
+          (equippedLeggingsAbility.effects.titanLeggingsDefenseBonusPercent ??
+            10) /
+            100
+        : 1)
+  );
   const titanBastionConvertedDefense =
     equippedAmuletAbility?.id === "titan-bastion-amulet"
       ? Math.floor(
-          (state.abilities.defense +
-            classDefinition.bonuses.defense +
-            equipmentBonuses.abilities.defense +
-            (equippedLeggingsAbility?.id === "titan-bastion-leggings"
-              ? Math.round(
-                  (state.abilities.defense +
-                    classDefinition.bonuses.defense +
-                    equipmentBonuses.abilities.defense) *
-                    0.1
-                )
-              : 0)) *
+          titanBastionDefenseBeforeAmulet *
             ((equippedAmuletAbility.effects.titanAmuletDefenseToAttackPercent ??
               10) /
               100)
         )
       : 0;
-  const achievementStatBonus = getAchievementStatBonus(
-    globalPermanentStatAchievementIds
-  );
   const effectiveAbilities: CharacterAbilities = {
     health:
       state.abilities.health +
@@ -4071,13 +4073,7 @@ export default function Home() {
       classDefinition.bonuses.strength +
       equipmentBonuses.abilities.strength +
       titanBastionConvertedDefense,
-    defense: Math.round(
-      (state.abilities.defense +
-        achievementStatBonus.defense +
-        classDefinition.bonuses.defense +
-        equipmentBonuses.abilities.defense) *
-        (equippedLeggingsAbility?.id === "titan-bastion-leggings" ? 1.1 : 1)
-    ),
+    defense: titanBastionDefenseBeforeAmulet,
     intelligence:
       intelligenceBeforeLegendarySet +
       achievementStatBonus.intelligence +
@@ -9522,7 +9518,6 @@ export default function Home() {
               ? (helmetAbility.effects
                   .azureDragonDefenseBonusAbove60HealthPercent ?? 10)
               : 0) +
-            (leggingsAbility?.effects.titanLeggingsDefenseBonusPercent ?? 0) +
             mythicCalibrationStacks *
               (helmetAbility?.effects.lawCalibrationStatBonusPercent ?? 10)) /
             100)
@@ -9845,19 +9840,28 @@ export default function Home() {
       titanGuardianShieldTriggered
         ? (chestAbility?.effects.titanChestShieldDurationTurns ?? 2)
         : Math.max(0, titanBastionState.guardianShieldTurnsRemaining - 1);
+    const titanGuardianShieldGain = titanGuardianShieldTriggered
+      ? Math.floor(
+          titanBastionTotalDefense *
+            ((chestAbility?.effects.titanChestShieldDefenseMultiplier ??
+              100) /
+              100)
+        )
+      : 0;
     const titanGuardianShieldAfterTurn =
       titanGuardianShieldTurnsRemainingAfterTurn > 0
-        ? (shadowmoonEvasion.triggered
-            ? titanGuardianShieldAfterStatus
-            : titanGuardianIncomingShieldResolution.shieldRemaining) +
-          (titanGuardianShieldTriggered
-            ? Math.floor(
-                titanBastionTotalDefense *
-                  ((chestAbility?.effects.titanChestShieldDefenseMultiplier ??
-                    100) /
-                    100)
-              )
-            : 0)
+        ? chestAbility?.effects.titanChestShieldNonStacking
+          ? resolveNonStackingShield(
+              shadowmoonEvasion.triggered
+                ? titanGuardianShieldAfterStatus
+                : titanGuardianIncomingShieldResolution.shieldRemaining,
+              titanGuardianShieldGain,
+              titanGuardianShieldTriggered
+            )
+          : (shadowmoonEvasion.triggered
+              ? titanGuardianShieldAfterStatus
+              : titanGuardianIncomingShieldResolution.shieldRemaining) +
+            titanGuardianShieldGain
         : 0;
     const titanStaffShieldTurnsRemainingAfterTurn = titanBastionStaffCast
       ? (weaponAbility?.effects.titanStaffEffectDurationTurns ?? 2)
