@@ -103,7 +103,8 @@ describe("legendary helmet abilities", () => {
       expect(getEquipmentSpecialAbilityIdByName(legendaryName)).toBe(abilityId);
       const hasMythicAbility =
         mythicName === "曙光聖衛·神話盔" ||
-        mythicName === "影月獵行·神話盔";
+        mythicName === "影月獵行·神話盔" ||
+        mythicName === "星界賢者·神話盔";
       expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBe(
         hasMythicAbility ? abilityId : undefined
       );
@@ -128,6 +129,10 @@ describe("legendary helmet abilities", () => {
       ["影月獵行·神話胸甲", "moon-stalker-chest", { moonStalkerDodgeHealMaxHealthPercent: 5, moonStalkerAfterimageDamageReductionPercent: 30, moonStalkerEffectDurationTurns: 1 }],
       ["影月獵行·神話護腿", "moon-stalker-leggings", { moonStalkerLeggingsHealthThresholdPercent: 40, moonStalkerStealthDamageTakenBonusPercent: 15, moonStalkerStealthDamageBonusPercent: 50, moonStalkerStealthDodgeBonusPercent: 20, moonStalkerStealthDurationTurns: 3 }],
       ["影月獵行·神話徽記", "moon-stalker-amulet", { moonStalkerMarkChancePercent: 20, moonStalkerMarkDefensePiercePercent: 40, moonStalkerMarkCritRateBonusPercent: 15 }],
+      ["星界賢者·神話盔", "astral-sage-vision", { astralSageSkillProcChancePercent: 30, astralSageCooldownReductionTurns: 1, astralSageNextAttackDamageBonusPercent: 25 }],
+      ["星界賢者·神話胸甲", "astral-sage-chest", { astralSageChestShieldConversionPercent: 10, astralSageChestHighHealthThresholdPercent: 70, astralSageChestDamageReductionPercent: 25, enemyDamageReductionAbove70HealthPercent: 25 }],
+      ["星界賢者·神話護腿", "astral-sage-leggings", { astralSageLeggingsProcChancePercent: 50, astralSageLeggingsMaxStacks: 3, astralSageLeggingsAttackBonusPercent: 15, astralSageLeggingsDotDamagePercentIntelligence: 40, astralSageLeggingsDotDurationTurns: 3 }],
+      ["星界賢者·神話徽記", "deep-sea-star-core", { deepSeaStarCoreHealthThresholdPercent: 40, deepSeaStarCoreShieldMaxHealthPercent: 25 }],
     ] as const;
 
     for (const [name, abilityId, effects] of mythicItems) {
@@ -277,7 +282,8 @@ describe("legendary legging abilities", () => {
       const mythicSetName = setName.replace("傳說", "神話");
       const mythicAbilityId =
         mythicSetName === "曙光聖衛·神話護腿" ||
-        mythicSetName === "影月獵行·神話護腿"
+        mythicSetName === "影月獵行·神話護腿" ||
+        mythicSetName === "星界賢者·神話護腿"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
@@ -598,7 +604,10 @@ describe("legendary talisman abilities", () => {
       expect(getEquipmentSpecialAbility(name, "傳說")?.effects).toMatchObject(
         effects
       );
-      expect(getEquipmentSpecialAbility(name, "神話", id)).toBeUndefined();
+      const mythicName = name.replace("傳說徽記", "神話徽記");
+      expect(
+        getEquipmentSpecialAbility(mythicName, "神話", id)?.id
+      ).toBe(mythicName === "星界賢者·神話徽記" ? id : undefined);
     }
   });
 
@@ -694,7 +703,8 @@ describe("legendary chest armor abilities", () => {
       const mythicSetName = setName.replace("傳說", "神話");
       const mythicAbilityId =
         mythicSetName === "曙光聖衛·神話胸甲" ||
-        mythicSetName === "影月獵行·神話胸甲"
+        mythicSetName === "影月獵行·神話胸甲" ||
+        mythicSetName === "星界賢者·神話胸甲"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
