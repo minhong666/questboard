@@ -7910,6 +7910,7 @@ export default function Home() {
         chance: 1,
         durationTurns: 9999,
         damagePerTurn: 0,
+        targetMonsterMemberId: targetGroupMember?.id,
       });
     }
     if (solarEyeTriggered) {
@@ -10411,6 +10412,7 @@ export default function Home() {
               chance: 1,
               durationTurns: 1,
               damagePerTurn: 0,
+              targetMonsterMemberId: targetGroupMember?.id,
             },
           ]
         : []),

@@ -89,7 +89,7 @@ describe("legendary helmet abilities", () => {
     }
   });
 
-  it("preserves passives on legendary set helmets only", () => {
+  it("resolves set helmet abilities only for explicitly supported mythic helmets", () => {
     const setHelmetPairs = [
       ["曙光聖衛·傳說盔", "曙光聖衛·神話盔", "dawn-guardian-vision"],
       ["影月獵行·傳說盔", "影月獵行·神話盔", "moon-stalker-vision"],
@@ -101,7 +101,12 @@ describe("legendary helmet abilities", () => {
 
     for (const [legendaryName, mythicName, abilityId] of setHelmetPairs) {
       expect(getEquipmentSpecialAbilityIdByName(legendaryName)).toBe(abilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+      const hasMythicAbility =
+        mythicName === "曙光聖衛·神話盔" ||
+        mythicName === "影月獵行·神話盔";
+      expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBe(
+        hasMythicAbility ? abilityId : undefined
+      );
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === legendaryName)
           ?.specialAbilityId
@@ -109,7 +114,28 @@ describe("legendary helmet abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicName)
           ?.specialAbilityId
-      ).toBeUndefined();
+      ).toBe(hasMythicAbility ? abilityId : undefined);
+    }
+  });
+
+  it("applies the requested mythic dawn and moon set armor effects", () => {
+    const mythicItems = [
+      ["曙光聖衛·神話盔", "dawn-guardian-vision", { dawnGuardianDefensePiercePercent: 20, dawnGuardianResistancePiercePercent: 20 }],
+      ["曙光聖衛·神話胸甲", "dawn-guardian-armor", { dawnArmorDamageReductionPercentPerStack: 5, dawnArmorMaxStacks: 5, dawnArmorHealingReceivedPercentPerStack: 2, dawnArmorFullStackHealMaxHealthPercent: 5 }],
+      ["曙光聖衛·神話護腿", "dawn-guardian-step", { dawnStepDodgeRateBonusPercent: 20, dawnStepDisarmChancePercent: 25 }],
+      ["曙光聖衛·神話徽記", "dawn-guardian-sunmark", { dawnMarkDamageBonusPercent: 20, dawnMarkLifestealPercent: 12 }],
+      ["影月獵行·神話盔", "moon-stalker-vision", { moonStalkerEnemyAttackStealPercent: 5, moonStalkerAttackBonusPercent: 20, moonStalkerCriticalDamageBonusPercent: 30, moonStalkerEffectDurationTurns: 3 }],
+      ["影月獵行·神話胸甲", "moon-stalker-chest", { moonStalkerDodgeHealMaxHealthPercent: 5, moonStalkerAfterimageDamageReductionPercent: 30, moonStalkerEffectDurationTurns: 1 }],
+      ["影月獵行·神話護腿", "moon-stalker-leggings", { moonStalkerLeggingsHealthThresholdPercent: 40, moonStalkerStealthDamageTakenBonusPercent: 15, moonStalkerStealthDamageBonusPercent: 50, moonStalkerStealthDodgeBonusPercent: 20, moonStalkerStealthDurationTurns: 3 }],
+      ["影月獵行·神話徽記", "moon-stalker-amulet", { moonStalkerMarkChancePercent: 20, moonStalkerMarkDefensePiercePercent: 40, moonStalkerMarkCritRateBonusPercent: 15 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話")?.id).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects).toMatchObject(
+        effects
+      );
     }
   });
 
@@ -240,7 +266,7 @@ describe("legendary legging abilities", () => {
     ],
   ] as const;
 
-  it("assigns all six passives to legendary leggings and their legendary set copies only", () => {
+  it("assigns legendary leggings passives and only explicitly supported mythic copies", () => {
     for (const [
       name,
       setName,
@@ -249,9 +275,14 @@ describe("legendary legging abilities", () => {
     ] of leggingPairs) {
       const setAbilityId = expectedSetAbilityId ?? abilityId;
       const mythicSetName = setName.replace("傳說", "神話");
+      const mythicAbilityId =
+        mythicSetName === "曙光聖衛·神話護腿" ||
+        mythicSetName === "影月獵行·神話護腿"
+          ? setAbilityId
+          : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
       expect(getEquipmentSpecialAbilityIdByName(setName)).toBe(setAbilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBeUndefined();
+      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBe(mythicAbilityId);
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === name)
           ?.specialAbilityId
@@ -263,10 +294,10 @@ describe("legendary legging abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicSetName)
           ?.specialAbilityId
-      ).toBeUndefined();
-      expect(
-        getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)
-      ).toBeUndefined();
+      ).toBe(mythicAbilityId);
+      expect(getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)?.id).toBe(
+        mythicAbilityId
+      );
     }
 
     expect(
@@ -618,7 +649,7 @@ describe("legendary talisman abilities", () => {
 });
 
 describe("legendary chest armor abilities", () => {
-  it("assigns the six requested passives and their legendary set copies", () => {
+  it("assigns legendary chest passives and only explicitly supported mythic copies", () => {
     const armorPairs = [
       [
         "帝王光輝聖甲",
@@ -661,9 +692,14 @@ describe("legendary chest armor abilities", () => {
     for (const [name, setName, abilityId, expectedSetAbilityId] of armorPairs) {
       const setAbilityId = expectedSetAbilityId ?? abilityId;
       const mythicSetName = setName.replace("傳說", "神話");
+      const mythicAbilityId =
+        mythicSetName === "曙光聖衛·神話胸甲" ||
+        mythicSetName === "影月獵行·神話胸甲"
+          ? setAbilityId
+          : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
       expect(getEquipmentSpecialAbilityIdByName(setName)).toBe(setAbilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBeUndefined();
+      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBe(mythicAbilityId);
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === name)
           ?.specialAbilityId
@@ -675,10 +711,10 @@ describe("legendary chest armor abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicSetName)
           ?.specialAbilityId
-      ).toBeUndefined();
-      expect(
-        getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)
-      ).toBeUndefined();
+      ).toBe(mythicAbilityId);
+      expect(getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)?.id).toBe(
+        mythicAbilityId
+      );
     }
 
     expect(
