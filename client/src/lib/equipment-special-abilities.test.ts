@@ -105,7 +105,9 @@ describe("legendary helmet abilities", () => {
         mythicName === "曙光聖衛·神話盔" ||
         mythicName === "影月獵行·神話盔" ||
         mythicName === "星界賢者·神話盔" ||
-        mythicName === "鐵壁巨神·神話盔";
+        mythicName === "鐵壁巨神·神話盔" ||
+        mythicName === "風暴劍魂·神話盔" ||
+        mythicName === "蒼龍天命·神話盔";
       expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBe(
         hasMythicAbility ? abilityId : undefined
       );
@@ -289,7 +291,9 @@ describe("legendary legging abilities", () => {
         mythicSetName === "曙光聖衛·神話護腿" ||
         mythicSetName === "影月獵行·神話護腿" ||
         mythicSetName === "星界賢者·神話護腿" ||
-        mythicSetName === "鐵壁巨神·神話護腿"
+        mythicSetName === "鐵壁巨神·神話護腿" ||
+        mythicSetName === "風暴劍魂·神話護腿" ||
+        mythicSetName === "蒼龍天命·神話護腿"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
@@ -711,7 +715,9 @@ describe("legendary chest armor abilities", () => {
         mythicSetName === "曙光聖衛·神話胸甲" ||
         mythicSetName === "影月獵行·神話胸甲" ||
         mythicSetName === "星界賢者·神話胸甲" ||
-        mythicSetName === "鐵壁巨神·神話胸甲"
+        mythicSetName === "鐵壁巨神·神話胸甲" ||
+        mythicSetName === "風暴劍魂·神話胸甲" ||
+        mythicSetName === "蒼龍天命·神話胸甲"
           ? setAbilityId
           : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
@@ -1477,6 +1483,26 @@ describe("Titan Bastion legendary passives", () => {
       azureDragonAmuletHealChancePercent: 25,
       azureDragonAmuletHealMaxHealthPercent: 3,
     });
+  });
+
+  it("configures the requested Storm Soul and Azure Dragon mythic armor passives", () => {
+    const cases = [
+      ["風暴劍魂·神話盔", "storm-sword-soul-helmet", { stormHelmetHealPercent: 30, stormHelmetGuaranteedCritAttacks: 3 }],
+      ["風暴劍魂·神話胸甲", "storm-sword-soul-chest", { stormChestMaxStacks: 5, stormChestDodgePercentPerStack: 3, stormChestSingleTargetDamageReductionAtMaxStacks: 25 }],
+      ["風暴劍魂·神話護腿", "storm-sword-soul-leggings", { stormLeggingsBonusDamagePercentStrength: 65, stormLeggingsParalysisChancePercent: 50, stormLeggingsParalysisDurationTurns: 3, stormLeggingsStunChancePercent: 60 }],
+      ["風暴劍魂·神話徽記", "storm-sword-soul-amulet", { stormAmuletProcChancePercent: 35, stormAmuletCooldownReductionTurns: 1, stormAmuletAttackBonusPercent: 8, stormAmuletMaxStacks: 5, stormAmuletDurationTurns: 3 }],
+      ["蒼龍天命·神話盔", "azure-dragon-helmet", { azureDragonAttackBonusAbove60HealthPercent: 15, azureDragonDefenseBonusAbove60HealthPercent: 15, azureDragonShieldBelowHealthThresholdPercent: 40, azureDragonShieldBelow40HealthPercentMaxHealth: 20, azureDragonShieldDurationTurns: 3 }],
+      ["蒼龍天命·神話胸甲", "azure-dragon-chest", { azureDragonChestProcChancePercent: 25, azureDragonEnemyDamageReductionPercent: 25, azureDragonEnemyDefenseReductionPercent: 25, azureDragonChestDurationTurns: 2 }],
+      ["蒼龍天命·神話護腿", "azure-dragon-leggings", { azureDragonLeggingsCritRateBonusOnDodgePercent: 15, azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 45 }],
+      ["蒼龍天命·神話徽記", "azure-dragon-amulet", { azureDragonAmuletDamageStatMultiplier: 1.5, azureDragonAmuletHealChancePercent: 35, azureDragonAmuletHealMaxHealthPercent: 5 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      const ability = getEquipmentSpecialAbility(name, "神話");
+      expect(ability?.id).toBe(abilityId);
+      expect(ability?.effects).toMatchObject(effects);
+    }
   });
 
   it("assigns the requested unique passives to all six mythic chest armors", () => {

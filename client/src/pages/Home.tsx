@@ -7550,7 +7550,10 @@ export default function Home() {
         )
     );
     const stormLeggingsStunTriggered = Boolean(
-      stormLeggingsParalysisTriggered && rollPercentChance(50)
+      stormLeggingsParalysisTriggered &&
+        rollPercentChance(
+          leggingsAbility?.effects.stormLeggingsStunChancePercent ?? 50
+        )
     );
     const stormSwordSoulShockTriggered = Boolean(
       battleStormSwordSoulTwoPieceActive && weaponHitLanded && rollPercentChance(20)

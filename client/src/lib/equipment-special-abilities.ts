@@ -373,6 +373,7 @@ export type EquipmentSpecialAbilityEffects = {
   stormLeggingsBonusDamagePercentStrength?: number;
   stormLeggingsParalysisChancePercent?: number;
   stormLeggingsParalysisDurationTurns?: number;
+  stormLeggingsStunChancePercent?: number;
   stormAmuletProcChancePercent?: number;
   stormAmuletCooldownReductionTurns?: number;
   stormAmuletAttackBonusPercent?: number;
@@ -1281,8 +1282,10 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "鐵壁巨神·神話盔": "titan-bastion-helmet",
   鳳凰涅槃面具: "phoenix-rebirth",
   "風暴劍魂·傳說盔": "storm-sword-soul-helmet",
+  "風暴劍魂·神話盔": "storm-sword-soul-helmet",
   天穹王盔: "high-health-dominance",
   "蒼龍天命·傳說盔": "azure-dragon-helmet",
+  "蒼龍天命·神話盔": "azure-dragon-helmet",
   帝王光輝聖甲: "imperial-pressure",
   "曙光聖衛·傳說胸甲": "dawn-guardian-armor",
   "曙光聖衛·神話胸甲": "dawn-guardian-armor",
@@ -1297,8 +1300,10 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "鐵壁巨神·神話胸甲": "titan-bastion-chest",
   疾風劍聖法衣: "gale-dancer",
   "風暴劍魂·傳說胸甲": "storm-sword-soul-chest",
+  "風暴劍魂·神話胸甲": "storm-sword-soul-chest",
   神諭聖甲: "oracle-blessing",
   "蒼龍天命·傳說胸甲": "azure-dragon-chest",
+  "蒼龍天命·神話胸甲": "azure-dragon-chest",
   "創世者·不朽聖軀": "genesis-immortal-chest",
   "虛空之主·無形影甲": "void-phase-chest",
   "全知者·元素起源法袍": "omniscient-elemental-chest",
@@ -1332,8 +1337,10 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "鐵壁巨神·神話護腿": "titan-bastion-leggings",
   疾風劍聖護腿: "gale-leggings",
   "風暴劍魂·傳說護腿": "storm-sword-soul-leggings",
+  "風暴劍魂·神話護腿": "storm-sword-soul-leggings",
   影月護腿: "shadowmoon-leggings",
   "蒼龍天命·傳說護腿": "azure-dragon-leggings",
+  "蒼龍天命·神話護腿": "azure-dragon-leggings",
   太陽神之眼: "solar-eye",
   美杜莎之瞳: "medusa-eye",
   利維坦之心: "leviathan-heart",
@@ -1349,7 +1356,9 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   "鐵壁巨神·傳說徽記": "titan-bastion-amulet",
   "鐵壁巨神·神話徽記": "titan-bastion-amulet",
   "風暴劍魂·傳說徽記": "storm-sword-soul-amulet",
+  "風暴劍魂·神話徽記": "storm-sword-soul-amulet",
   "蒼龍天命·傳說徽記": "azure-dragon-amulet",
+  "蒼龍天命·神話徽記": "azure-dragon-amulet",
 };
 
 export function getEquipmentSpecialAbilityIdByName(
@@ -1378,6 +1387,8 @@ export function getEquipmentSpecialAbility(
     "影月獵行·神話盔", "影月獵行·神話胸甲", "影月獵行·神話護腿", "影月獵行·神話徽記",
     "星界賢者·神話盔", "星界賢者·神話胸甲", "星界賢者·神話護腿", "星界賢者·神話徽記",
     "鐵壁巨神·神話盔", "鐵壁巨神·神話胸甲", "鐵壁巨神·神話護腿", "鐵壁巨神·神話徽記",
+    "風暴劍魂·神話盔", "風暴劍魂·神話胸甲", "風暴劍魂·神話護腿", "風暴劍魂·神話徽記",
+    "蒼龍天命·神話盔", "蒼龍天命·神話胸甲", "蒼龍天命·神話護腿", "蒼龍天命·神話徽記",
     "創世核心·萬物之源 (極品)", "深淵之眼·終極恐懼 (極品)",
     "阿瓦隆之庇護·神聖之心 (極品)", "諸神黃昏·毀滅之鏈 (極品)",
     "時光之輪·永恆交響", "終界斬艦", "宇宙心印",
@@ -1419,6 +1430,14 @@ export function getEquipmentSpecialAbility(
     "titan-bastion-chest": { titanChestHitsToTrigger: 4, titanChestShieldDefenseMultiplier: 150, titanChestShieldDurationTurns: 2, titanChestCooldownTurns: 3, titanChestShieldNonStacking: true },
     "titan-bastion-leggings": { titanLeggingsHealMaxHealthPercent: 5, titanLeggingsDefenseBonusPercent: 20, titanLeggingsImmuneToNegativeStatuses: true },
     "titan-bastion-amulet": { titanAmuletDefenseToAttackPercent: 20, titanAmuletDamageBonusHigherHealthPercent: 15 },
+    "storm-sword-soul-helmet": { stormHelmetHealPercent: 30, stormHelmetGuaranteedCritAttacks: 3 },
+    "storm-sword-soul-chest": { stormChestMaxStacks: 5, stormChestDodgePercentPerStack: 3, stormChestSingleTargetDamageReductionAtMaxStacks: 25 },
+    "storm-sword-soul-leggings": { stormLeggingsBonusDamagePercentStrength: 65, stormLeggingsParalysisChancePercent: 50, stormLeggingsParalysisDurationTurns: 3, stormLeggingsStunChancePercent: 60 },
+    "storm-sword-soul-amulet": { stormAmuletProcChancePercent: 35, stormAmuletCooldownReductionTurns: 1, stormAmuletAttackBonusPercent: 8, stormAmuletMaxStacks: 5, stormAmuletDurationTurns: 3 },
+    "azure-dragon-helmet": { azureDragonAttackBonusAbove60HealthPercent: 15, azureDragonDefenseBonusAbove60HealthPercent: 15, azureDragonShieldBelowHealthThresholdPercent: 40, azureDragonShieldBelow40HealthPercentMaxHealth: 20, azureDragonShieldDurationTurns: 3 },
+    "azure-dragon-chest": { azureDragonChestProcChancePercent: 25, azureDragonEnemyDamageReductionPercent: 25, azureDragonEnemyDefenseReductionPercent: 25, azureDragonChestDurationTurns: 2 },
+    "azure-dragon-leggings": { azureDragonLeggingsCritRateBonusOnDodgePercent: 15, azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 45 },
+    "azure-dragon-amulet": { azureDragonAmuletDamageStatMultiplier: 1.5, azureDragonAmuletHealChancePercent: 35, azureDragonAmuletHealMaxHealthPercent: 5 },
     "dawn-sword": { dawnProcChancePercent: 25, dawnBonusDamagePercentAttack: 35 },
     "iron-guard-sword": { ironGuardProcChancePercent: 55, ironGuardDamageReductionPercentPerStack: 15, ironGuardMaxStacks: 3, ironGuardDurationTurns: 3 },
     "moonshadow-sword": { moonshadowProcChancePercent: 25, moonshadowDodgeRateBonusPercent: 10, moonshadowNextAttackDamageBonusPercent: 20 },
@@ -1477,6 +1496,14 @@ export function getEquipmentSpecialAbility(
     "鐵壁巨神·神話胸甲": "每受擊 4 次，獲得總防禦力 150% 的護盾，持續 2 回合；冷卻 3 回合，護盾不可疊加。",
     "鐵壁巨神·神話護腿": "免疫所有負面與控制效果；每回合恢復最大生命值 5%，防禦力提高 20%。",
     "鐵壁巨神·神話徽記": "將總防禦力的 20% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 15%。",
+    "風暴劍魂·神話盔": "受到致命傷害時免疫該次傷害並恢復 30% 生命值；接下來 3 次攻擊必定暴擊，每場戰鬥限一次。",
+    "風暴劍魂·神話胸甲": "每次攻擊或施放技能獲得 1 層疾風（最多 5 層），每層閃避率 +3%；滿層時承受的單體傷害降低 25%。",
+    "風暴劍魂·神話護腿": "成功閃避後，下一次攻擊追加力量 65% 的物理傷害，並有 50% 機率使目標麻痺 3 回合；麻痺另有 60% 機率令目標暈眩 1 回合。",
+    "風暴劍魂·神話徽記": "每次暴擊有 35% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +8% 增益（最多 5 層，持續 3 回合）。",
+    "蒼龍天命·神話盔": "生命高於 60% 時攻擊力與防禦力 +15%；生命低於 40% 時獲得最大生命值 20% 的天命護盾，持續 3 回合，每回合最多觸發一次。",
+    "蒼龍天命·神話胸甲": "受到攻擊時有 25% 機率使攻擊者造成傷害降低 25%、防禦力降低 25%，持續 2 回合。",
+    "蒼龍天命·神話護腿": "成功閃避後，下一次攻擊暴擊率 +15%，並額外造成自身力量與智力總和 45% 的傷害。",
+    "蒼龍天命·神話徽記": "傷害計算改為（力量 + 智力）× 3/2；施放技能或觸發暴擊時有 35% 機率恢復最大生命值 5%。",
     "神話·曙光劍": "攻擊有 25% 機率額外造成攻擊力 35% 的傷害。",
     "神話·鐵衛劍": "普通攻擊或施放物理技能後有 55% 機率獲得 1 層鐵壁防禦；每層使受到的物理傷害降低 15%，最多 3 層，持續 3 回合。",
     "神話·月影劍": "暴擊時有 25% 機率使下一次敵方攻擊前閃避率提高 10%，並使下一次成功命中的攻擊傷害提高 20%。",
