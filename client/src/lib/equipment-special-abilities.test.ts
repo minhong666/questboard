@@ -89,7 +89,7 @@ describe("legendary helmet abilities", () => {
     }
   });
 
-  it("preserves passives on legendary set helmets only", () => {
+  it("resolves set helmet abilities only for explicitly supported mythic helmets", () => {
     const setHelmetPairs = [
       ["曙光聖衛·傳說盔", "曙光聖衛·神話盔", "dawn-guardian-vision"],
       ["影月獵行·傳說盔", "影月獵行·神話盔", "moon-stalker-vision"],
@@ -101,7 +101,16 @@ describe("legendary helmet abilities", () => {
 
     for (const [legendaryName, mythicName, abilityId] of setHelmetPairs) {
       expect(getEquipmentSpecialAbilityIdByName(legendaryName)).toBe(abilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+      const hasMythicAbility =
+        mythicName === "曙光聖衛·神話盔" ||
+        mythicName === "影月獵行·神話盔" ||
+        mythicName === "星界賢者·神話盔" ||
+        mythicName === "鐵壁巨神·神話盔" ||
+        mythicName === "風暴劍魂·神話盔" ||
+        mythicName === "蒼龍天命·神話盔";
+      expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBe(
+        hasMythicAbility ? abilityId : undefined
+      );
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === legendaryName)
           ?.specialAbilityId
@@ -109,7 +118,36 @@ describe("legendary helmet abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicName)
           ?.specialAbilityId
-      ).toBeUndefined();
+      ).toBe(hasMythicAbility ? abilityId : undefined);
+    }
+  });
+
+  it("applies the requested mythic Dawn, Moon, Astral Sage, and Titan Bastion armor effects", () => {
+    const mythicItems = [
+      ["曙光聖衛·神話盔", "dawn-guardian-vision", { dawnGuardianDefensePiercePercent: 20, dawnGuardianResistancePiercePercent: 20 }],
+      ["曙光聖衛·神話胸甲", "dawn-guardian-armor", { dawnArmorDamageReductionPercentPerStack: 5, dawnArmorMaxStacks: 5, dawnArmorHealingReceivedPercentPerStack: 2, dawnArmorFullStackHealMaxHealthPercent: 5 }],
+      ["曙光聖衛·神話護腿", "dawn-guardian-step", { dawnStepDodgeRateBonusPercent: 20, dawnStepDisarmChancePercent: 25 }],
+      ["曙光聖衛·神話徽記", "dawn-guardian-sunmark", { dawnMarkDamageBonusPercent: 20, dawnMarkLifestealPercent: 12 }],
+      ["影月獵行·神話盔", "moon-stalker-vision", { moonStalkerEnemyAttackStealPercent: 5, moonStalkerAttackBonusPercent: 20, moonStalkerCriticalDamageBonusPercent: 30, moonStalkerEffectDurationTurns: 3 }],
+      ["影月獵行·神話胸甲", "moon-stalker-chest", { moonStalkerDodgeHealMaxHealthPercent: 5, moonStalkerAfterimageDamageReductionPercent: 30, moonStalkerEffectDurationTurns: 1 }],
+      ["影月獵行·神話護腿", "moon-stalker-leggings", { moonStalkerLeggingsHealthThresholdPercent: 40, moonStalkerStealthDamageTakenBonusPercent: 15, moonStalkerStealthDamageBonusPercent: 50, moonStalkerStealthDodgeBonusPercent: 20, moonStalkerStealthDurationTurns: 3 }],
+      ["影月獵行·神話徽記", "moon-stalker-amulet", { moonStalkerMarkChancePercent: 20, moonStalkerMarkDefensePiercePercent: 40, moonStalkerMarkCritRateBonusPercent: 15 }],
+      ["星界賢者·神話盔", "astral-sage-vision", { astralSageSkillProcChancePercent: 30, astralSageCooldownReductionTurns: 1, astralSageNextAttackDamageBonusPercent: 25 }],
+      ["星界賢者·神話胸甲", "astral-sage-chest", { astralSageChestShieldConversionPercent: 10, astralSageChestHighHealthThresholdPercent: 70, astralSageChestDamageReductionPercent: 25, enemyDamageReductionAbove70HealthPercent: 25 }],
+      ["星界賢者·神話護腿", "astral-sage-leggings", { astralSageLeggingsProcChancePercent: 50, astralSageLeggingsMaxStacks: 3, astralSageLeggingsAttackBonusPercent: 15, astralSageLeggingsDotDamagePercentIntelligence: 40, astralSageLeggingsDotDurationTurns: 3 }],
+      ["星界賢者·神話徽記", "deep-sea-star-core", { deepSeaStarCoreHealthThresholdPercent: 40, deepSeaStarCoreShieldMaxHealthPercent: 25 }],
+      ["鐵壁巨神·神話盔", "titan-bastion-helmet", { titanHelmetShieldFromDamagePercent: 20, titanHelmetShieldDurationTurns: 3 }],
+      ["鐵壁巨神·神話胸甲", "titan-bastion-chest", { titanChestHitsToTrigger: 4, titanChestShieldDefenseMultiplier: 150, titanChestShieldDurationTurns: 2, titanChestCooldownTurns: 3, titanChestShieldNonStacking: true }],
+      ["鐵壁巨神·神話護腿", "titan-bastion-leggings", { titanLeggingsHealMaxHealthPercent: 5, titanLeggingsDefenseBonusPercent: 20, titanLeggingsImmuneToNegativeStatuses: true }],
+      ["鐵壁巨神·神話徽記", "titan-bastion-amulet", { titanAmuletDefenseToAttackPercent: 20, titanAmuletDamageBonusHigherHealthPercent: 15 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話")?.id).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects).toMatchObject(
+        effects
+      );
     }
   });
 
@@ -240,7 +278,7 @@ describe("legendary legging abilities", () => {
     ],
   ] as const;
 
-  it("assigns all six passives to legendary leggings and their legendary set copies only", () => {
+  it("assigns legendary leggings passives and only explicitly supported mythic copies", () => {
     for (const [
       name,
       setName,
@@ -249,9 +287,18 @@ describe("legendary legging abilities", () => {
     ] of leggingPairs) {
       const setAbilityId = expectedSetAbilityId ?? abilityId;
       const mythicSetName = setName.replace("傳說", "神話");
+      const mythicAbilityId =
+        mythicSetName === "曙光聖衛·神話護腿" ||
+        mythicSetName === "影月獵行·神話護腿" ||
+        mythicSetName === "星界賢者·神話護腿" ||
+        mythicSetName === "鐵壁巨神·神話護腿" ||
+        mythicSetName === "風暴劍魂·神話護腿" ||
+        mythicSetName === "蒼龍天命·神話護腿"
+          ? setAbilityId
+          : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
       expect(getEquipmentSpecialAbilityIdByName(setName)).toBe(setAbilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBeUndefined();
+      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBe(mythicAbilityId);
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === name)
           ?.specialAbilityId
@@ -263,10 +310,10 @@ describe("legendary legging abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicSetName)
           ?.specialAbilityId
-      ).toBeUndefined();
-      expect(
-        getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)
-      ).toBeUndefined();
+      ).toBe(mythicAbilityId);
+      expect(getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)?.id).toBe(
+        mythicAbilityId
+      );
     }
 
     expect(
@@ -567,7 +614,10 @@ describe("legendary talisman abilities", () => {
       expect(getEquipmentSpecialAbility(name, "傳說")?.effects).toMatchObject(
         effects
       );
-      expect(getEquipmentSpecialAbility(name, "神話", id)).toBeUndefined();
+      const mythicName = name.replace("傳說徽記", "神話徽記");
+      expect(
+        getEquipmentSpecialAbility(mythicName, "神話", id)?.id
+      ).toBe(mythicName === "星界賢者·神話徽記" ? id : undefined);
     }
   });
 
@@ -618,7 +668,7 @@ describe("legendary talisman abilities", () => {
 });
 
 describe("legendary chest armor abilities", () => {
-  it("assigns the six requested passives and their legendary set copies", () => {
+  it("assigns legendary chest passives and only explicitly supported mythic copies", () => {
     const armorPairs = [
       [
         "帝王光輝聖甲",
@@ -661,9 +711,18 @@ describe("legendary chest armor abilities", () => {
     for (const [name, setName, abilityId, expectedSetAbilityId] of armorPairs) {
       const setAbilityId = expectedSetAbilityId ?? abilityId;
       const mythicSetName = setName.replace("傳說", "神話");
+      const mythicAbilityId =
+        mythicSetName === "曙光聖衛·神話胸甲" ||
+        mythicSetName === "影月獵行·神話胸甲" ||
+        mythicSetName === "星界賢者·神話胸甲" ||
+        mythicSetName === "鐵壁巨神·神話胸甲" ||
+        mythicSetName === "風暴劍魂·神話胸甲" ||
+        mythicSetName === "蒼龍天命·神話胸甲"
+          ? setAbilityId
+          : undefined;
       expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
       expect(getEquipmentSpecialAbilityIdByName(setName)).toBe(setAbilityId);
-      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBeUndefined();
+      expect(getEquipmentSpecialAbilityIdByName(mythicSetName)).toBe(mythicAbilityId);
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === name)
           ?.specialAbilityId
@@ -675,10 +734,10 @@ describe("legendary chest armor abilities", () => {
       expect(
         RPG_EQUIPMENT_TEMPLATES.find(item => item.name === mythicSetName)
           ?.specialAbilityId
-      ).toBeUndefined();
-      expect(
-        getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)
-      ).toBeUndefined();
+      ).toBe(mythicAbilityId);
+      expect(getEquipmentSpecialAbility(mythicSetName, "神話", abilityId)?.id).toBe(
+        mythicAbilityId
+      );
     }
 
     expect(
@@ -883,6 +942,15 @@ describe("legendary chest armor abilities", () => {
       state: { remainingAbsorb: 0, turnsRemaining: 0, used: true },
     });
   });
+
+  it("maps the new relics to their dedicated effects", () => {
+    expect(getEquipmentSpecialAbility("時光之輪·永恆交響", "神話")?.effects)
+      .toMatchObject({ chronoCastsRequired: 2, chronoResistancePiercePercent: 20, chronoCooldownReductionTurns: 1 });
+    expect(getEquipmentSpecialAbility("終界斬艦", "神話")?.effects)
+      .toMatchObject({ endrealmTargetMaxHealthDamagePercent: 3, endrealmTriggerIntervalTurns: 2 });
+    expect(getEquipmentSpecialAbility("星界賢者·神話法杖武器", "神話")?.description)
+      .toContain("傷害 +30%");
+  });
 });
 
 describe("legendary weapon abilities", () => {
@@ -939,12 +1007,15 @@ describe("legendary weapon abilities", () => {
       const mythicName = name.startsWith("傳說·")
         ? name.replace("傳說·", "神話·")
         : name;
-      expect(
-        getEquipmentSpecialAbility(mythicName, "神話", abilityId),
-        mythicName
-      ).toBeUndefined();
+      if (mythicName.startsWith("神話·") && getEquipmentSpecialAbilityIdByName(mythicName)) {
+        expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId), mythicName).toBeDefined();
+      } else {
+        expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId), mythicName).toBeUndefined();
+      }
       if (name.startsWith("傳說·")) {
-        expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+        if (!mythicName.startsWith("神話·") || !getEquipmentSpecialAbilityIdByName(mythicName)) {
+          expect(getEquipmentSpecialAbilityIdByName(mythicName)).toBeUndefined();
+        }
       }
     }
   });
@@ -1277,7 +1348,7 @@ describe("Titan Bastion legendary passives", () => {
         "鐵壁巨神·傳說盔",
         "titan-bastion-helmet",
         {
-          titanHelmetShieldFromDamagePercent: 5,
+          titanHelmetShieldFromDamagePercent: 10,
           titanHelmetShieldDurationTurns: 3,
         },
       ],
@@ -1315,9 +1386,10 @@ describe("Titan Bastion legendary passives", () => {
       expect(getEquipmentSpecialAbility(name, "傳說")?.effects).toMatchObject(
         effects
       );
-      expect(
-        getEquipmentSpecialAbility(name, "神話", abilityId)
-      ).toBeUndefined();
+      const mythicName = name.replace("傳說", "神話");
+      expect(getEquipmentSpecialAbility(mythicName, "神話", abilityId)?.id).toBe(
+        abilityId
+      );
     }
   });
 
@@ -1413,6 +1485,26 @@ describe("Titan Bastion legendary passives", () => {
     });
   });
 
+  it("configures the requested Storm Soul and Azure Dragon mythic armor passives", () => {
+    const cases = [
+      ["風暴劍魂·神話盔", "storm-sword-soul-helmet", { stormHelmetHealPercent: 30, stormHelmetGuaranteedCritAttacks: 3 }],
+      ["風暴劍魂·神話胸甲", "storm-sword-soul-chest", { stormChestMaxStacks: 5, stormChestDodgePercentPerStack: 3, stormChestSingleTargetDamageReductionAtMaxStacks: 25 }],
+      ["風暴劍魂·神話護腿", "storm-sword-soul-leggings", { stormLeggingsBonusDamagePercentStrength: 65, stormLeggingsParalysisChancePercent: 50, stormLeggingsParalysisDurationTurns: 3, stormLeggingsStunChancePercent: 60 }],
+      ["風暴劍魂·神話徽記", "storm-sword-soul-amulet", { stormAmuletProcChancePercent: 35, stormAmuletCooldownReductionTurns: 1, stormAmuletAttackBonusPercent: 8, stormAmuletMaxStacks: 5, stormAmuletDurationTurns: 3 }],
+      ["蒼龍天命·神話盔", "azure-dragon-helmet", { azureDragonAttackBonusAbove60HealthPercent: 15, azureDragonDefenseBonusAbove60HealthPercent: 15, azureDragonShieldBelowHealthThresholdPercent: 40, azureDragonShieldBelow40HealthPercentMaxHealth: 20, azureDragonShieldDurationTurns: 3 }],
+      ["蒼龍天命·神話胸甲", "azure-dragon-chest", { azureDragonChestProcChancePercent: 25, azureDragonEnemyDamageReductionPercent: 25, azureDragonEnemyDefenseReductionPercent: 25, azureDragonChestDurationTurns: 2 }],
+      ["蒼龍天命·神話護腿", "azure-dragon-leggings", { azureDragonLeggingsCritRateBonusOnDodgePercent: 15, azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 45 }],
+      ["蒼龍天命·神話徽記", "azure-dragon-amulet", { azureDragonAmuletDamageStatMultiplier: 1.5, azureDragonAmuletHealChancePercent: 35, azureDragonAmuletHealMaxHealthPercent: 5 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      const ability = getEquipmentSpecialAbility(name, "神話");
+      expect(ability?.id).toBe(abilityId);
+      expect(ability?.effects).toMatchObject(effects);
+    }
+  });
+
   it("assigns the requested unique passives to all six mythic chest armors", () => {
     const cases = [
       ["創世者·不朽聖軀", "genesis-immortal-chest", { genesisBodyHealPercent: 20, genesisBodyInvulnerabilityTurns: 1 }],
@@ -1428,5 +1520,101 @@ describe("Titan Bastion legendary passives", () => {
       expect(RPG_EQUIPMENT_TEMPLATES.some(item => item.name === name && item.slot === "胸甲")).toBe(true);
     }
     expect(getActiveEquipmentSpecialEffects(getEquipmentSpecialAbility("虛空之主·無形影甲", "神話"), 100, 100).dodgeRateBonusPercent).toBe(10);
+  });
+});
+
+
+describe("mythic leggings abilities", () => {
+  it("maps all six user-designed mythic leggings to their effects", () => {
+    const mythicItems = [
+      ["創世者·踏空神履", "creation-sky-leggings", { creationSkyIntervalTurns: 2, creationSkyDamageBonusPerStackPercent: 12, creationSkyDodgeBonusPerStackPercent: 4, creationSkyMaxStacks: 4 }],
+      ["虛空之主·幻影護腿", "void-rift-leggings", { voidRiftDodgeBonusPercent: 5, voidRiftBonusDamagePercent: 18, voidRiftDurationTurns: 2 }],
+      ["全知者·星軌長褲", "omniscient-star-chart-leggings", { omniscientStarChartCritBonusPerStackPercent: 5, omniscientStarChartDamageBonusPerStackPercent: 10, omniscientStarChartMaxStacks: 5 }],
+      ["滅世巨神·大地之足", "titan-earth-pulse-leggings", { titanEarthPulseChancePercent: 50, titanEarthPulseDamageReductionPercent: 30, titanEarthPulseReflectDefensePercent: 35 }],
+      ["末日狂刃·疾風戰腿", "slaying-wind-combo-leggings", { slayingWindComboHitsRequired: 2, slayingWindComboBonusDamagePercent: 22, slayingWindComboCooldownReductionTurns: 1 }],
+      ["逐日神腿", "sun-ember-leggings", { sunEmberDamageBonusPercent: 8, sunEmberBurnPercentAttack: 3, sunEmberBurnMaxStacks: 3 }],
+    ] as const;
+
+    for (const [name, abilityId, effects] of mythicItems) {
+      expect(getEquipmentSpecialAbilityIdByName(name)).toBe(abilityId);
+      expect(getEquipmentSpecialAbility(name, "神話", abilityId)?.effects).toMatchObject(effects);
+    }
+  });
+});
+
+describe("mythic weapon ability variants", () => {
+  const cases = [
+    ["神話·曙光劍", "dawn-sword", { dawnProcChancePercent: 25, dawnBonusDamagePercentAttack: 35 }],
+    ["神話·鐵衛劍", "iron-guard-sword", { ironGuardProcChancePercent: 55, ironGuardDamageReductionPercentPerStack: 15, ironGuardMaxStacks: 3, ironGuardDurationTurns: 3 }],
+    ["神話·月影劍", "moonshadow-sword", { moonshadowProcChancePercent: 25, moonshadowDodgeRateBonusPercent: 10, moonshadowNextAttackDamageBonusPercent: 20 }],
+    ["神話·王道劍", "kings-sword", { kingsSwordCritDamageBonusPercent: 35 }],
+    ["神話·星界劍", "starrealm-sword", { starrealmAoeAttackPercent: 100 }],
+    ["神話·獵影短刀", "hunter-dagger", { hunterCritRateBonusPerCriticalPercent: 25, hunterCritDamageBonusPerCriticalPercent: 25 }],
+    ["神話·迅牙短刀", "swiftfang-dagger", { swiftfangAttackBonusPercent: 30, swiftfangDodgeRateBonusPercent: 8, swiftfangDurationTurns: 3 }],
+    ["神話·毒棘短刀", "poison-thorn-dagger", { poisonThornDamagePercentOfHit: 5, poisonThornHealingReceivedReductionPercent: 20 }],
+    ["神話·幻步短刀", "phantom-step-dagger", { phantomStepNextAttackCritRateBonusPercent: 50, phantomStepDefensePiercePercent: 20 }],
+    ["神話·虛空短刀", "void-dagger", { voidDaggerProcChancePercent: 25, voidDaggerOutgoingDamageReductionPercent: 25, voidDaggerDurationTurns: 2 }],
+    ["神話·林風弓", "forestwind-bow", { forestwindDamageBonusPerTurnPercent: 10, forestwindMaxDamageBonusPercent: 50 }],
+    ["神話·沙羽弓", "sandfeather-bow", { sandfeatherProcChancePercent: 30, sandfeatherAccuracyReductionPercent: 30, sandfeatherDurationTurns: 3 }],
+    ["神話·月弦弓", "moonstring-bow", { moonstringChargeIntervalTurns: 2, moonstringDefensePiercePercent: 40, moonstringNextEnemyAccuracyReductionPercent: 15 }],
+    ["神話·天穹弓", "firmament-bow", { firmamentProcChancePercent: 65, firmamentBonusDamagePercentStrength: 50 }],
+    ["神話·日輪弓", "sunwheel-bow", { sunwheelProcChancePercent: 50, sunwheelBurnPercentAttack: 5, sunwheelDurationTurns: 2, sunwheelCritRateBonusPercent: 10 }],
+    ["神話·木靈法杖", "nature-staff", { natureStaffHealChancePercent: 35, natureStaffHealPercentIntelligence: 20 }],
+    ["神話·藍晶法杖", "sapphire-staff", { sapphireStaffFreezeChancePercent: 30, sapphireStaffFreezeDurationTurns: 2, sapphireStaffDamageBonusVsFrozenPercent: 20 }],
+    ["神話·星語法杖", "starlight-staff", { starlightStaffCastsPerEcho: 2, starlightStaffEchoDamageBonusPercent: 50 }],
+    ["神話·炎脈法杖", "fire-vein-staff", { fireVeinMarksToBurst: 5, fireVeinAoeMagicAttackPercent: 135 }],
+    ["神話·創世法杖", "genesis-staff", { genesisStaffProcChancePercent: 40, genesisStaffBonusMagicDamage: 50, genesisStaffMaxAdditionalTargets: 3, genesisStaffParalysisChancePercent: 30, genesisStaffParalysisDurationTurns: 2 }],
+  ] as const;
+
+  it("maps all twenty mythic weapons and returns their requested values", () => {
+    for (const [name, id, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name), name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects, name).toMatchObject(effects);
+    }
+  });
+
+  it("does not change the corresponding legendary weapon values", () => {
+    expect(getEquipmentSpecialAbility("傳說·曙光劍", "傳說")?.effects).toMatchObject({
+      dawnProcChancePercent: 20,
+      dawnBonusDamagePercentAttack: 25,
+    });
+  });
+});
+
+describe("mythic set weapon ability variants", () => {
+  const cases = [
+    ["曙光聖衛·神話劍", "dawn-warden-sword", { dawnWardenSwordProcChancePercent: 30, dawnWardenSwordAoeDamagePercentAttack: 60 }],
+    ["曙光聖衛·神話短刀", "dawn-warden-dagger", { dawnWardenDaggerProcChancePercent: 35, dawnWardenDaggerEchoDamagePercentAttack: 50 }],
+    ["曙光聖衛·神話弓", "dawn-warden-bow", { dawnWardenBowDamageBonusPerTargetPercent: 15, dawnWardenBowMaxDamageBonusPercent: 60 }],
+    ["曙光聖衛·神話法杖", "dawn-warden-staff", { dawnWardenStaffDamageReductionPercent: 35 }],
+    ["影月獵行·神話劍", "moon-stalker-sword", { moonStalkerSwordCounterDamagePercentStrength: 70, moonStalkerSwordCounterDamageBonusPerSuccessPercent: 10, moonStalkerSwordHealingReductionPercent: 55 }],
+    ["影月獵行·神話短刀", "moon-stalker-dagger", { moonStalkerDaggerBonusDamagePercent: 40, moonStalkerDaggerDefensePiercePercent: 15 }],
+    ["影月獵行·神話弓", "moon-stalker-bow", { moonStalkerBowBlindAccuracyReductionPercent: 30, moonStalkerBowCritRateBonusPercent: 10 }],
+    ["影月獵行·神話法杖", "moon-stalker-staff", { moonStalkerStaffEnemyDamageReductionPercent: 25, moonStalkerStaffEnemyDefenseBonusPercent: 10, moonStalkerStaffBonusDamagePercent: 15 }],
+    ["星界賢者·神話劍", "astral-sage-sword", { astralSageSwordStrengthToMagicPercent: 30, astralSageSwordBurstChancePercent: 35, astralSageSwordBurstDamagePercentStrength: 60 }],
+    ["星界賢者·神話短刀", "astral-sage-dagger", { astralSageDaggerPoisonMaxHealthPercent: 5, astralSageDaggerDefenseReductionPercent: 20 }],
+    ["星界賢者·神話弓", "astral-sage-bow", { astralSageBowBonusDamagePercentIntelligence: 65, astralSageBowMagicResistancePiercePercent: 20 }],
+    ["星界賢者·神話法杖", "astral-sage-staff", { astralSageStaffCastsPerEcho: 2 }],
+    ["鐵壁巨神·神話劍", "titan-bastion-sword", { titanSwordTrueDamageDefensePercent: 70, titanSwordStunChanceOnCriticalPercent: 25 }],
+    ["鐵壁巨神·神話短刀", "titan-bastion-dagger", { titanDaggerCounterChancePercent: 35, titanDaggerDefenseReductionPercent: 20 }],
+    ["鐵壁巨神·神話弓", "titan-bastion-bow", { titanBowProcChancePercent: 30, titanBowDamageBonusDefensePercent: 80, titanBowEnemyDamageReductionPercent: 12 }],
+    ["鐵壁巨神·神話法杖", "titan-bastion-staff", { titanStaffShieldDefensePercent: 25, titanStaffAoeDamagePercentDefenseAndIntelligence: 30 }],
+    ["風暴劍魂·神話劍", "storm-sword-soul-sword", { stormSwordProcChancePercent: 30, stormSwordAoeDamagePercentStrength: 75 }],
+    ["風暴劍魂·神話短刀", "storm-sword-soul-dagger", { stormDaggerProcChancePercent: 40, stormDaggerTrueDamagePercentAttack: 60 }],
+    ["風暴劍魂·神話弓", "storm-sword-soul-bow", { stormBowProcChancePercent: 25, stormBowTrueDamagePercentAttack: 65 }],
+    ["風暴劍魂·神話法杖", "storm-sword-soul-staff", { stormStaffProcChancePercent: 35, stormStaffChainDamagePercentSkill: 60, stormStaffMaxAdditionalBounces: 2 }],
+    ["蒼龍天命·神話弓", "azure-dragon-bow", { azureDragonBowProcChancePercent: 35, azureDragonBowAoeDamagePercentStrengthAndIntelligence: 60, azureDragonBowCritDamageTakenBonusPercent: 30 }],
+  ] as const;
+
+  it("maps every mythic set weapon to its ability and uses the requested values", () => {
+    for (const [name, id, effects] of cases) {
+      expect(getEquipmentSpecialAbilityIdByName(name), name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.id, name).toBe(id);
+      expect(getEquipmentSpecialAbility(name, "神話")?.effects, name).toMatchObject(effects);
+      const existsInDatabase = RPG_EQUIPMENT_TEMPLATES.some(
+        item => item.name === `${name}武器`
+      );
+      expect(existsInDatabase, name).toBe(true);
+    }
   });
 });

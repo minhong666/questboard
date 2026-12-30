@@ -14,21 +14,15 @@ import {
 } from "./equipment-weapon-combat";
 
 describe("arcane staff echo skill eligibility", () => {
-  it("allows Astral Sage staff damage skills and healing buffs", () => {
+  it("allows every active Astral Sage skill, including ordinary buffs", () => {
     expect(
       isArcaneEchoEligibleSkill("astral-sage-staff", true, "damage")
     ).toBe(true);
     expect(
-      isArcaneEchoEligibleSkill("astral-sage-staff", true, "buff", 5)
+      isArcaneEchoEligibleSkill("astral-sage-staff", true, "buff")
     ).toBe(true);
-  });
-
-  it("rejects ordinary buffs and passive skills for the Astral Sage staff", () => {
     expect(
-      isArcaneEchoEligibleSkill("astral-sage-staff", true, "buff", 0)
-    ).toBe(false);
-    expect(
-      isArcaneEchoEligibleSkill("astral-sage-staff", true, "passive", 5)
+      isArcaneEchoEligibleSkill("astral-sage-staff", true, "passive")
     ).toBe(false);
   });
 
@@ -41,12 +35,15 @@ describe("arcane staff echo skill eligibility", () => {
     ).toBe(false);
   });
 
-  it("keeps the Starlight staff limited to damage skills", () => {
+  it("allows active Starlight staff skills but excludes passives", () => {
     expect(
       isArcaneEchoEligibleSkill("starlight-staff", true, "damage")
     ).toBe(true);
     expect(
-      isArcaneEchoEligibleSkill("starlight-staff", true, "buff", 5)
+      isArcaneEchoEligibleSkill("starlight-staff", true, "buff")
+    ).toBe(true);
+    expect(
+      isArcaneEchoEligibleSkill("starlight-staff", true, "passive")
     ).toBe(false);
   });
 });
@@ -107,7 +104,10 @@ describe("Shadowmoon weapon combat helpers", () => {
       calculateMoonStalkerDaggerBonusPhysicalDamage(100, 25, 0, 10, 0)
     ).toBe(25);
     expect(
-      calculateMoonStalkerDaggerBonusPhysicalDamage(100, 25, 100, 10, 0)
+      calculateMoonStalkerDaggerBonusPhysicalDamage(1000, 25, 100, 10, 0)
     ).toBeGreaterThan(0);
+    expect(
+      calculateMoonStalkerDaggerBonusPhysicalDamage(1000, 40, 100, 15, 0)
+    ).toBeLessThan(400);
   });
 });

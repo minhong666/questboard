@@ -111,7 +111,20 @@ export type EquipmentSpecialAbilityId =
   | "omniscient-elemental-chest"
   | "eternal-fortress-chest"
   | "slaying-armor-chest"
-  | "star-creation-chest";
+  | "star-creation-chest"
+  | "creation-sky-leggings"
+  | "void-rift-leggings"
+  | "omniscient-star-chart-leggings"
+  | "titan-earth-pulse-leggings"
+  | "slaying-wind-combo-leggings"
+  | "sun-ember-leggings"
+  | "creation-core-source"
+  | "abyssal-eye-terror"
+  | "avalon-sacred-heart"
+  | "ragnarok-destruction-chain"
+  | "chrono-resonance"
+  | "endrealm-sunder"
+  | "cosmic-heart-authority";
 
 export type EquipmentSpecialAbilityEffects = {
   lawCalibrationIntervalTurns?: number;
@@ -331,6 +344,7 @@ export type EquipmentSpecialAbilityEffects = {
   titanChestShieldDefenseMultiplier?: number;
   titanChestShieldDurationTurns?: number;
   titanChestCooldownTurns?: number;
+  titanChestShieldNonStacking?: boolean;
   titanLeggingsHealMaxHealthPercent?: number;
   titanLeggingsDefenseBonusPercent?: number;
   titanLeggingsImmuneToNegativeStatuses?: boolean;
@@ -359,6 +373,7 @@ export type EquipmentSpecialAbilityEffects = {
   stormLeggingsBonusDamagePercentStrength?: number;
   stormLeggingsParalysisChancePercent?: number;
   stormLeggingsParalysisDurationTurns?: number;
+  stormLeggingsStunChancePercent?: number;
   stormAmuletProcChancePercent?: number;
   stormAmuletCooldownReductionTurns?: number;
   stormAmuletAttackBonusPercent?: number;
@@ -411,6 +426,44 @@ export type EquipmentSpecialAbilityEffects = {
   starCreationDefenseDamagePercent?: number;
   starCreationStrengthDamagePercent?: number;
   starCreationHealingPercent?: number;
+  creationSkyIntervalTurns?: number;
+  creationSkyDamageBonusPerStackPercent?: number;
+  creationSkyDodgeBonusPerStackPercent?: number;
+  creationSkyMaxStacks?: number;
+  voidRiftDodgeBonusPercent?: number;
+  voidRiftBonusDamagePercent?: number;
+  voidRiftDurationTurns?: number;
+  omniscientStarChartCritBonusPerStackPercent?: number;
+  omniscientStarChartDamageBonusPerStackPercent?: number;
+  omniscientStarChartMaxStacks?: number;
+  titanEarthPulseChancePercent?: number;
+  titanEarthPulseDamageReductionPercent?: number;
+  titanEarthPulseReflectDefensePercent?: number;
+  slayingWindComboHitsRequired?: number;
+  slayingWindComboBonusDamagePercent?: number;
+  slayingWindComboCooldownReductionTurns?: number;
+  sunEmberDamageBonusPercent?: number;
+  sunEmberBurnPercentAttack?: number;
+  sunEmberBurnMaxStacks?: number;
+  creationCoreIntervalTurns?: number;
+  creationCoreShieldDamagePercent?: number;
+  creationCoreShieldDurationTurns?: number;
+  abyssalEyeCritDamagePerStatusPercent?: number;
+  abyssalEyeCritDamageMaxBonusPercent?: number;
+  abyssalEyeEnemyAccuracyReductionPercent?: number;
+  avalonHealMissingHealthPercent?: number;
+  avalonDamageReductionPerStackPercent?: number;
+  avalonMaxStacks?: number;
+  ragnarokAoeDamagePercent?: number;
+  ragnarokFinalDamageBonusPerTriggerPercent?: number;
+  chronoCastsRequired?: number;
+  chronoResistancePiercePercent?: number;
+  chronoCooldownReductionTurns?: number;
+  endrealmTargetMaxHealthDamagePercent?: number;
+  endrealmTriggerIntervalTurns?: number;
+  cosmicHeartStatBonusPerMythicPercent?: number;
+  cosmicHeartDamageReductionPerMythicPercent?: number;
+  cosmicHeartMaxMythicCount?: number;
 };
 
 export type EquipmentSpecialAbility = {
@@ -980,9 +1033,9 @@ const legendaryAbilities: Partial<
   "titan-bastion-helmet": {
     id: "titan-bastion-helmet",
     name: "山脈硬化",
-    description: "受到傷害時，將該次傷害的 5% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
+    description: "受到傷害時，將該次傷害的 10% 轉化為護盾，持續 3 回合（護盾不可疊加）。",
     effects: {
-      titanHelmetShieldFromDamagePercent: 5,
+      titanHelmetShieldFromDamagePercent: 10,
       titanHelmetShieldDurationTurns: 3,
     },
   },
@@ -1120,6 +1173,71 @@ const legendaryAbilities: Partial<
     description: "每 3 回合生成持續 1 回合的星輝，對敵人造成防禦力 40% + 力量 30% 傷害，並恢復造成傷害總量的 5%。",
     effects: { starCreationIntervalTurns: 3, starCreationDefenseDamagePercent: 40, starCreationStrengthDamagePercent: 30, starCreationHealingPercent: 5 },
   },
+  "creation-sky-leggings": {
+    id: "creation-sky-leggings", name: "天穹共鳴",
+    description: "每經過 2 回合獲得 1 層浮空印記；每層使造成傷害 +12%、閃避率 +4%，最多 4 層。",
+    effects: { creationSkyIntervalTurns: 2, creationSkyDamageBonusPerStackPercent: 12, creationSkyDodgeBonusPerStackPercent: 4, creationSkyMaxStacks: 4 },
+  },
+  "void-rift-leggings": {
+    id: "void-rift-leggings", name: "裂隙殘影",
+    description: "成功閃避後，閃避率 +5%，並對當前目標追加相當於攻擊傷害 18% 的傷害；增益持續 2 回合。",
+    effects: { voidRiftDodgeBonusPercent: 5, voidRiftBonusDamagePercent: 18, voidRiftDurationTurns: 2 },
+  },
+  "omniscient-star-chart-leggings": {
+    id: "omniscient-star-chart-leggings", name: "星圖推演",
+    description: "每回合開始時，若生命高於 50%，獲得 1 層星圖；每層使暴擊率 +5%、造成傷害 +10%，最多 5 層。",
+    effects: { omniscientStarChartCritBonusPerStackPercent: 5, omniscientStarChartDamageBonusPerStackPercent: 10, omniscientStarChartMaxStacks: 5 },
+  },
+  "titan-earth-pulse-leggings": {
+    id: "titan-earth-pulse-leggings", name: "震地脈動",
+    description: "每次受到攻擊時有 50% 機率使該次傷害降低 30%，並反震相當於自身防禦力 35% 的物理傷害。",
+    effects: { titanEarthPulseChancePercent: 50, titanEarthPulseDamageReductionPercent: 30, titanEarthPulseReflectDefensePercent: 35 },
+  },
+  "slaying-wind-combo-leggings": {
+    id: "slaying-wind-combo-leggings", name: "斷風連斬",
+    description: "連續命中同一目標 2 次後，第 3 次攻擊額外造成 22% 傷害，並使最多 2 個技能冷卻各減少 1 回合。",
+    effects: { slayingWindComboHitsRequired: 2, slayingWindComboBonusDamagePercent: 22, slayingWindComboCooldownReductionTurns: 1 },
+  },
+  "sun-ember-leggings": {
+    id: "sun-ember-leggings", name: "日炎餘燼",
+    description: "自身造成傷害 +8%；每次行動結束時對所有敵人施加 1 層灼痕，每層每回合造成自身攻擊力 3% 的傷害，最多 3 層。",
+    effects: { sunEmberDamageBonusPercent: 8, sunEmberBurnPercentAttack: 3, sunEmberBurnMaxStacks: 3 },
+  },
+  "creation-core-source": {
+    id: "creation-core-source", name: "太初回溯",
+    description: "每 4 回合將本場戰鬥累計造成傷害的 20% 轉化為護盾，持續 3 回合；護盾不可疊加。",
+    effects: { creationCoreIntervalTurns: 4, creationCoreShieldDamagePercent: 20, creationCoreShieldDurationTurns: 3 },
+  },
+  "abyssal-eye-terror": {
+    id: "abyssal-eye-terror", name: "心淵侵蝕",
+    description: "自身與敵人每有 1 種特殊狀態，暴擊傷害 +12%，最多 +60%；敵方命中率降低 6%。",
+    effects: { abyssalEyeCritDamagePerStatusPercent: 12, abyssalEyeCritDamageMaxBonusPercent: 60, abyssalEyeEnemyAccuracyReductionPercent: 6 },
+  },
+  "avalon-sacred-heart": {
+    id: "avalon-sacred-heart", name: "聖眷庇佑",
+    description: "回合結束時若未受到傷害，恢復已損失生命值的 14%，並獲得 1 層聖佑；每層減傷 5%，最多 4 層。",
+    effects: { avalonHealMissingHealthPercent: 14, avalonDamageReductionPerStackPercent: 5, avalonMaxStacks: 4 },
+  },
+  "ragnarok-destruction-chain": {
+    id: "ragnarok-destruction-chain", name: "終局鎖鏈",
+    description: "每次擊殺或暴擊時，對所有敵人造成相當於該次傷害 30% 的額外傷害，且自身最終傷害永久 +5%，可無限疊加。",
+    effects: { ragnarokAoeDamagePercent: 30, ragnarokFinalDamageBonusPerTriggerPercent: 5 },
+  },
+  "chrono-resonance": {
+    id: "chrono-resonance", name: "Chrono 諧振",
+    description: "每施放 2 次技能後，下一次技能無視 20% 抗性，並使所有技能冷卻額外減少 1 回合。",
+    effects: { chronoCastsRequired: 2, chronoResistancePiercePercent: 20, chronoCooldownReductionTurns: 1 },
+  },
+  "cosmic-heart-authority": {
+    id: "cosmic-heart-authority", name: "星海權能",
+    description: "戰鬥開始時依裝備神話裝備數量（最多計算 6 件），每件使全屬性 +4%、最終傷害減免 +3%。",
+    effects: { cosmicHeartStatBonusPerMythicPercent: 4, cosmicHeartDamageReductionPerMythicPercent: 3, cosmicHeartMaxMythicCount: 6 },
+  },
+  "endrealm-sunder": {
+    id: "endrealm-sunder", name: "界限破襲",
+    description: "目標生命高於自身時，每 2 回合額外造成目標最大生命值 3% 的破甲傷害。",
+    effects: { endrealmTargetMaxHealthDamagePercent: 3, endrealmTriggerIntervalTurns: 2 },
+  },
   "azure-dragon-leggings": {
     id: "azure-dragon-leggings",
     name: "影月龍行",
@@ -1152,46 +1270,77 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   萬象冠冕: "myriad-cosmos",
   阿修羅戰神兜盔: "low-health-damage",
   "曙光聖衛·傳說盔": "dawn-guardian-vision",
+  "曙光聖衛·神話盔": "dawn-guardian-vision",
   夜魔主宰面具: "low-health-lifesteal",
   "影月獵行·傳說盔": "moon-stalker-vision",
+  "影月獵行·神話盔": "moon-stalker-vision",
   星辰智者之冠: "skill-cooldown",
   "星界賢者·傳說盔": "astral-sage-vision",
+  "星界賢者·神話盔": "astral-sage-vision",
   永恆山脈巨盔: "low-health-resistance",
   "鐵壁巨神·傳說盔": "titan-bastion-helmet",
+  "鐵壁巨神·神話盔": "titan-bastion-helmet",
   鳳凰涅槃面具: "phoenix-rebirth",
   "風暴劍魂·傳說盔": "storm-sword-soul-helmet",
+  "風暴劍魂·神話盔": "storm-sword-soul-helmet",
   天穹王盔: "high-health-dominance",
   "蒼龍天命·傳說盔": "azure-dragon-helmet",
+  "蒼龍天命·神話盔": "azure-dragon-helmet",
   帝王光輝聖甲: "imperial-pressure",
   "曙光聖衛·傳說胸甲": "dawn-guardian-armor",
+  "曙光聖衛·神話胸甲": "dawn-guardian-armor",
   深淵獵手皮革: "abyssal-counter",
   "影月獵行·傳說胸甲": "moon-stalker-chest",
+  "影月獵行·神話胸甲": "moon-stalker-chest",
   真理之門法袍: "truth-awakening",
   "星界賢者·傳說胸甲": "astral-sage-chest",
+  "星界賢者·神話胸甲": "astral-sage-chest",
   神聖守護者之壁: "sacred-wall",
   "鐵壁巨神·傳說胸甲": "titan-bastion-chest",
+  "鐵壁巨神·神話胸甲": "titan-bastion-chest",
   疾風劍聖法衣: "gale-dancer",
   "風暴劍魂·傳說胸甲": "storm-sword-soul-chest",
+  "風暴劍魂·神話胸甲": "storm-sword-soul-chest",
   神諭聖甲: "oracle-blessing",
   "蒼龍天命·傳說胸甲": "azure-dragon-chest",
+  "蒼龍天命·神話胸甲": "azure-dragon-chest",
   "創世者·不朽聖軀": "genesis-immortal-chest",
   "虛空之主·無形影甲": "void-phase-chest",
   "全知者·元素起源法袍": "omniscient-elemental-chest",
   "滅世巨神·永恆堡壘 (極品)": "eternal-fortress-chest",
   "末日狂刃·屠戮胸甲 (極品)": "slaying-armor-chest",
   "創星神鎧": "star-creation-chest",
+  "創世者·踏空神履": "creation-sky-leggings",
+  "虛空之主·幻影護腿": "void-rift-leggings",
+  "全知者·星軌長褲": "omniscient-star-chart-leggings",
+  "滅世巨神·大地之足": "titan-earth-pulse-leggings",
+  "末日狂刃·疾風戰腿": "slaying-wind-combo-leggings",
+  逐日神腿: "sun-ember-leggings",
+  "創世核心·萬物之源 (極品)": "creation-core-source",
+  "深淵之眼·終極恐懼 (極品)": "abyssal-eye-terror",
+  "阿瓦隆之庇護·神聖之心 (極品)": "avalon-sacred-heart",
+  "諸神黃昏·毀滅之鏈 (極品)": "ragnarok-destruction-chain",
+  "時光之輪·永恆交響": "chrono-resonance",
+  "終界斬艦": "endrealm-sunder",
+  "宇宙心印": "cosmic-heart-authority",
   阿修羅戰神護腿: "asura-leggings",
   "曙光聖衛·傳說護腿": "dawn-guardian-step",
+  "曙光聖衛·神話護腿": "dawn-guardian-step",
   夜魔主宰護腿: "night-leggings",
   "影月獵行·傳說護腿": "moon-stalker-leggings",
+  "影月獵行·神話護腿": "moon-stalker-leggings",
   星辰智者長褲: "astral-leggings",
   "星界賢者·傳說護腿": "astral-sage-leggings",
+  "星界賢者·神話護腿": "astral-sage-leggings",
   永恆山脈護腿: "mountain-leggings",
   "鐵壁巨神·傳說護腿": "titan-bastion-leggings",
+  "鐵壁巨神·神話護腿": "titan-bastion-leggings",
   疾風劍聖護腿: "gale-leggings",
   "風暴劍魂·傳說護腿": "storm-sword-soul-leggings",
+  "風暴劍魂·神話護腿": "storm-sword-soul-leggings",
   影月護腿: "shadowmoon-leggings",
   "蒼龍天命·傳說護腿": "azure-dragon-leggings",
+  "蒼龍天命·神話護腿": "azure-dragon-leggings",
   太陽神之眼: "solar-eye",
   美杜莎之瞳: "medusa-eye",
   利維坦之心: "leviathan-heart",
@@ -1199,11 +1348,17 @@ const abilityIdsByEquipmentName: Record<string, EquipmentSpecialAbilityId> = {
   時空交界水晶: "spacetime-crystal",
   永恆星核: "eternal-star-core",
   "曙光聖衛·傳說徽記": "dawn-guardian-sunmark",
+  "曙光聖衛·神話徽記": "dawn-guardian-sunmark",
   "星界賢者·傳說徽記": "deep-sea-star-core",
+  "星界賢者·神話徽記": "deep-sea-star-core",
   "影月獵行·傳說徽記": "moon-stalker-amulet",
+  "影月獵行·神話徽記": "moon-stalker-amulet",
   "鐵壁巨神·傳說徽記": "titan-bastion-amulet",
+  "鐵壁巨神·神話徽記": "titan-bastion-amulet",
   "風暴劍魂·傳說徽記": "storm-sword-soul-amulet",
+  "風暴劍魂·神話徽記": "storm-sword-soul-amulet",
   "蒼龍天命·傳說徽記": "azure-dragon-amulet",
+  "蒼龍天命·神話徽記": "azure-dragon-amulet",
 };
 
 export function getEquipmentSpecialAbilityIdByName(
@@ -1226,10 +1381,174 @@ export function getEquipmentSpecialAbility(
     "滅世巨神·荒古重盔 (極品)", "末日狂刃·血神之面 (極品)", "萬象冠冕",
     "創世者·不朽聖軀", "虛空之主·無形影甲", "全知者·元素起源法袍",
     "滅世巨神·永恆堡壘 (極品)", "末日狂刃·屠戮胸甲 (極品)", "創星神鎧",
+    "創世者·踏空神履", "虛空之主·幻影護腿", "全知者·星軌長褲",
+    "滅世巨神·大地之足", "末日狂刃·疾風戰腿", "逐日神腿",
+    "曙光聖衛·神話盔", "曙光聖衛·神話胸甲", "曙光聖衛·神話護腿", "曙光聖衛·神話徽記",
+    "影月獵行·神話盔", "影月獵行·神話胸甲", "影月獵行·神話護腿", "影月獵行·神話徽記",
+    "星界賢者·神話盔", "星界賢者·神話胸甲", "星界賢者·神話護腿", "星界賢者·神話徽記",
+    "鐵壁巨神·神話盔", "鐵壁巨神·神話胸甲", "鐵壁巨神·神話護腿", "鐵壁巨神·神話徽記",
+    "風暴劍魂·神話盔", "風暴劍魂·神話胸甲", "風暴劍魂·神話護腿", "風暴劍魂·神話徽記",
+    "蒼龍天命·神話盔", "蒼龍天命·神話胸甲", "蒼龍天命·神話護腿", "蒼龍天命·神話徽記",
+    "創世核心·萬物之源 (極品)", "深淵之眼·終極恐懼 (極品)",
+    "阿瓦隆之庇護·神聖之心 (極品)", "諸神黃昏·毀滅之鏈 (極品)",
+    "時光之輪·永恆交響", "終界斬艦", "宇宙心印",
+    "神話·曙光劍", "神話·鐵衛劍", "神話·月影劍", "神話·王道劍", "神話·星界劍",
+    "神話·獵影短刀", "神話·迅牙短刀", "神話·毒棘短刀", "神話·幻步短刀", "神話·虛空短刀",
+    "神話·林風弓", "神話·沙羽弓", "神話·月弦弓", "神話·天穹弓", "神話·日輪弓",
+    "神話·木靈法杖", "神話·藍晶法杖", "神話·星語法杖", "神話·炎脈法杖", "神話·創世法杖",
+    "曙光聖衛·神話劍", "曙光聖衛·神話短刀", "曙光聖衛·神話弓", "曙光聖衛·神話法杖",
+    "影月獵行·神話劍", "影月獵行·神話短刀", "影月獵行·神話弓", "影月獵行·神話法杖",
+    "星界賢者·神話劍", "星界賢者·神話短刀", "星界賢者·神話弓", "星界賢者·神話法杖",
+    "鐵壁巨神·神話劍", "鐵壁巨神·神話短刀", "鐵壁巨神·神話弓", "鐵壁巨神·神話法杖",
+    "風暴劍魂·神話劍", "風暴劍魂·神話短刀", "風暴劍魂·神話弓", "風暴劍魂·神話法杖",
+    "蒼龍天命·神話弓",
+    "曙光聖衛·神話劍武器", "曙光聖衛·神話短刀武器", "曙光聖衛·神話弓武器", "曙光聖衛·神話法杖武器",
+    "影月獵行·神話劍武器", "影月獵行·神話短刀武器", "影月獵行·神話弓武器", "影月獵行·神話法杖武器",
+    "星界賢者·神話劍武器", "星界賢者·神話短刀武器", "星界賢者·神話弓武器", "星界賢者·神話法杖武器",
+    "鐵壁巨神·神話劍武器", "鐵壁巨神·神話短刀武器", "鐵壁巨神·神話弓武器", "鐵壁巨神·神話法杖武器",
+    "風暴劍魂·神話劍武器", "風暴劍魂·神話短刀武器", "風暴劍魂·神話弓武器", "風暴劍魂·神話法杖武器",
+    "蒼龍天命·神話弓武器",
   ]);
   const id = rarity === "神話" ? mappedId : abilityId ?? mappedId;
   if (!id || (rarity !== "傳說" && (rarity !== "神話" || !mythicNames.has(equipmentName)))) return undefined;
-  return legendaryAbilities[id] ?? getLegendaryWeaponAbility(id);
+  const ability = legendaryAbilities[id] ?? getLegendaryWeaponAbility(id);
+  if (!ability || rarity !== "神話") return ability;
+  const mythicWeaponEffects: Partial<Record<EquipmentSpecialAbilityId, Partial<EquipmentSpecialAbilityEffects>>> = {
+    "dawn-guardian-vision": { dawnGuardianDefensePiercePercent: 20, dawnGuardianResistancePiercePercent: 20 },
+    "dawn-guardian-armor": { dawnArmorDamageReductionPercentPerStack: 5, dawnArmorMaxStacks: 5, dawnArmorHealingReceivedPercentPerStack: 2, dawnArmorFullStackHealMaxHealthPercent: 5 },
+    "dawn-guardian-step": { dawnStepDodgeRateBonusPercent: 20, dawnStepDisarmChancePercent: 25 },
+    "dawn-guardian-sunmark": { dawnMarkDamageBonusPercent: 20, dawnMarkLifestealPercent: 12 },
+    "moon-stalker-vision": { moonStalkerEnemyAttackStealPercent: 5, moonStalkerAttackBonusPercent: 20, moonStalkerCriticalDamageBonusPercent: 30, moonStalkerEffectDurationTurns: 3 },
+    "moon-stalker-chest": { moonStalkerDodgeHealMaxHealthPercent: 5, moonStalkerAfterimageDamageReductionPercent: 30, moonStalkerEffectDurationTurns: 1 },
+    "moon-stalker-leggings": { moonStalkerLeggingsHealthThresholdPercent: 40, moonStalkerStealthDamageTakenBonusPercent: 15, moonStalkerStealthDamageBonusPercent: 50, moonStalkerStealthDodgeBonusPercent: 20, moonStalkerStealthDurationTurns: 3 },
+    "moon-stalker-amulet": { moonStalkerMarkChancePercent: 20, moonStalkerMarkDefensePiercePercent: 40, moonStalkerMarkCritRateBonusPercent: 15 },
+    "astral-sage-vision": { astralSageSkillProcChancePercent: 30, astralSageCooldownReductionTurns: 1, astralSageNextAttackDamageBonusPercent: 25 },
+    "astral-sage-chest": { astralSageChestShieldConversionPercent: 10, astralSageChestHighHealthThresholdPercent: 70, astralSageChestDamageReductionPercent: 25, enemyDamageReductionAbove70HealthPercent: 25 },
+    "astral-sage-leggings": { astralSageLeggingsProcChancePercent: 50, astralSageLeggingsMaxStacks: 3, astralSageLeggingsAttackBonusPercent: 15, astralSageLeggingsDotDamagePercentIntelligence: 40, astralSageLeggingsDotDurationTurns: 3 },
+    "deep-sea-star-core": { deepSeaStarCoreHealthThresholdPercent: 40, deepSeaStarCoreShieldMaxHealthPercent: 25 },
+    "titan-bastion-helmet": { titanHelmetShieldFromDamagePercent: 20, titanHelmetShieldDurationTurns: 3 },
+    "titan-bastion-chest": { titanChestHitsToTrigger: 4, titanChestShieldDefenseMultiplier: 150, titanChestShieldDurationTurns: 2, titanChestCooldownTurns: 3, titanChestShieldNonStacking: true },
+    "titan-bastion-leggings": { titanLeggingsHealMaxHealthPercent: 5, titanLeggingsDefenseBonusPercent: 20, titanLeggingsImmuneToNegativeStatuses: true },
+    "titan-bastion-amulet": { titanAmuletDefenseToAttackPercent: 20, titanAmuletDamageBonusHigherHealthPercent: 15 },
+    "storm-sword-soul-helmet": { stormHelmetHealPercent: 30, stormHelmetGuaranteedCritAttacks: 3 },
+    "storm-sword-soul-chest": { stormChestMaxStacks: 5, stormChestDodgePercentPerStack: 3, stormChestSingleTargetDamageReductionAtMaxStacks: 25 },
+    "storm-sword-soul-leggings": { stormLeggingsBonusDamagePercentStrength: 65, stormLeggingsParalysisChancePercent: 50, stormLeggingsParalysisDurationTurns: 3, stormLeggingsStunChancePercent: 60 },
+    "storm-sword-soul-amulet": { stormAmuletProcChancePercent: 35, stormAmuletCooldownReductionTurns: 1, stormAmuletAttackBonusPercent: 8, stormAmuletMaxStacks: 5, stormAmuletDurationTurns: 3 },
+    "azure-dragon-helmet": { azureDragonAttackBonusAbove60HealthPercent: 15, azureDragonDefenseBonusAbove60HealthPercent: 15, azureDragonShieldBelowHealthThresholdPercent: 40, azureDragonShieldBelow40HealthPercentMaxHealth: 20, azureDragonShieldDurationTurns: 3 },
+    "azure-dragon-chest": { azureDragonChestProcChancePercent: 25, azureDragonEnemyDamageReductionPercent: 25, azureDragonEnemyDefenseReductionPercent: 25, azureDragonChestDurationTurns: 2 },
+    "azure-dragon-leggings": { azureDragonLeggingsCritRateBonusOnDodgePercent: 15, azureDragonLeggingsBonusDamagePercentStrengthAndIntelligence: 45 },
+    "azure-dragon-amulet": { azureDragonAmuletDamageStatMultiplier: 1.5, azureDragonAmuletHealChancePercent: 35, azureDragonAmuletHealMaxHealthPercent: 5 },
+    "dawn-sword": { dawnProcChancePercent: 25, dawnBonusDamagePercentAttack: 35 },
+    "iron-guard-sword": { ironGuardProcChancePercent: 55, ironGuardDamageReductionPercentPerStack: 15, ironGuardMaxStacks: 3, ironGuardDurationTurns: 3 },
+    "moonshadow-sword": { moonshadowProcChancePercent: 25, moonshadowDodgeRateBonusPercent: 10, moonshadowNextAttackDamageBonusPercent: 20 },
+    "kings-sword": { kingsSwordCritDamageBonusPercent: 35 },
+    "starrealm-sword": { starrealmAoeAttackPercent: 100 },
+    "hunter-dagger": { hunterCritRateBonusPerCriticalPercent: 25, hunterCritDamageBonusPerCriticalPercent: 25 },
+    "swiftfang-dagger": { swiftfangAttackBonusPercent: 30, swiftfangDodgeRateBonusPercent: 8, swiftfangDurationTurns: 3 },
+    "poison-thorn-dagger": { poisonThornDamagePercentOfHit: 5, poisonThornHealingReceivedReductionPercent: 20 },
+    "phantom-step-dagger": { phantomStepNextAttackCritRateBonusPercent: 50 },
+    "void-dagger": { voidDaggerOutgoingDamageReductionPercent: 25 },
+    "forestwind-bow": { forestwindDamageBonusPerTurnPercent: 10, forestwindMaxDamageBonusPercent: 50 },
+    "sandfeather-bow": { sandfeatherProcChancePercent: 30, sandfeatherAccuracyReductionPercent: 30, sandfeatherDurationTurns: 3 },
+    "moonstring-bow": { moonstringChargeIntervalTurns: 2, moonstringDefensePiercePercent: 40 },
+    "firmament-bow": { firmamentProcChancePercent: 65, firmamentBonusDamagePercentStrength: 50 },
+    "sunwheel-bow": { sunwheelProcChancePercent: 50, sunwheelCritRateBonusPercent: 10 },
+    "nature-staff": { natureStaffHealChancePercent: 35, natureStaffHealPercentIntelligence: 20 },
+    "sapphire-staff": { sapphireStaffFreezeChancePercent: 30, sapphireStaffDamageBonusVsFrozenPercent: 20 },
+    "starlight-staff": { starlightStaffCastsPerEcho: 2, starlightStaffEchoDamageBonusPercent: 50 },
+    "fire-vein-staff": { fireVeinAoeMagicAttackPercent: 135 },
+    "genesis-staff": { genesisStaffProcChancePercent: 40, genesisStaffBonusMagicDamage: 50, genesisStaffParalysisChancePercent: 30, genesisStaffParalysisDurationTurns: 2 },
+    "dawn-warden-sword": { dawnWardenSwordProcChancePercent: 30, dawnWardenSwordAoeDamagePercentAttack: 60 },
+    "dawn-warden-dagger": { dawnWardenDaggerProcChancePercent: 35, dawnWardenDaggerEchoDamagePercentAttack: 50 },
+    "dawn-warden-bow": { dawnWardenBowDamageBonusPerTargetPercent: 15, dawnWardenBowMaxDamageBonusPercent: 60 },
+    "dawn-warden-staff": { dawnWardenStaffDamageReductionPercent: 35 },
+    "moon-stalker-sword": { moonStalkerSwordCounterDamagePercentStrength: 70, moonStalkerSwordCounterDamageBonusPerSuccessPercent: 10, moonStalkerSwordHealingReductionPercent: 55 },
+    "moon-stalker-dagger": { moonStalkerDaggerBonusDamagePercent: 40, moonStalkerDaggerDefensePiercePercent: 15 },
+    "moon-stalker-bow": { moonStalkerBowBlindAccuracyReductionPercent: 30, moonStalkerBowCritRateBonusPercent: 10 },
+    "moon-stalker-staff": { moonStalkerStaffEnemyDamageReductionPercent: 25, moonStalkerStaffEnemyDefenseBonusPercent: 10, moonStalkerStaffBonusDamagePercent: 15 },
+    "astral-sage-sword": { astralSageSwordBurstChancePercent: 35, astralSageSwordBurstDamagePercentStrength: 60 },
+    "astral-sage-dagger": { astralSageDaggerPoisonMaxHealthPercent: 5, astralSageDaggerDefenseReductionPercent: 20 },
+    "astral-sage-bow": { astralSageBowBonusDamagePercentIntelligence: 65, astralSageBowMagicResistancePiercePercent: 20 },
+    "astral-sage-staff": { astralSageStaffCastsPerEcho: 2 },
+    "titan-bastion-sword": { titanSwordTrueDamageDefensePercent: 70, titanSwordStunChanceOnCriticalPercent: 25 },
+    "titan-bastion-dagger": { titanDaggerCounterChancePercent: 35, titanDaggerDefenseReductionPercent: 20 },
+    "titan-bastion-staff": { titanStaffShieldDefensePercent: 25, titanStaffAoeDamagePercentDefenseAndIntelligence: 30 },
+    "storm-sword-soul-sword": { stormSwordAoeDamagePercentStrength: 75 },
+    "storm-sword-soul-dagger": { stormDaggerProcChancePercent: 40, stormDaggerTrueDamagePercentAttack: 60 },
+    "storm-sword-soul-bow": { stormBowTrueDamagePercentAttack: 65 },
+    "storm-sword-soul-staff": { stormStaffProcChancePercent: 35, stormStaffChainDamagePercentSkill: 60 },
+    "azure-dragon-bow": { azureDragonBowProcChancePercent: 35, azureDragonBowAoeDamagePercentStrengthAndIntelligence: 60, azureDragonBowCritDamageTakenBonusPercent: 30, azureDragonBowDurationTurns: 2 },
+  };
+  const mythicWeaponDescriptions: Record<string, string> = {
+    "曙光聖衛·神話盔": "攻擊時無視敵人 20% 防禦與物理／魔法抗性。",
+    "曙光聖衛·神話胸甲": "每次受到傷害累積 1 層聖光能量（最多 5 層），每層提供 5% 減傷與 2% 額外受療；滿層時每回合恢復最大生命值 5%。",
+    "曙光聖衛·神話護腿": "閃避率提高 20%；受到傷害時有 25% 機率使攻擊者繳械 1 回合。",
+    "曙光聖衛·神話徽記": "命中時為目標施加太陽印記；攻擊帶有印記的目標時傷害提高 20%，並將造成傷害的 12% 轉化為生命。",
+    "影月獵行·神話盔": "命中時竊取目標 5% 攻擊力轉為固定攻擊加成，並使攻擊傷害提高 20%，持續 3 回合；暴擊傷害提高 30%。",
+    "影月獵行·神話胸甲": "成功閃避時恢復最大生命值 5%，並獲得持續 1 回合、使下一次受傷降低 30% 的暗影殘像。",
+    "影月獵行·神話護腿": "生命低於 40% 時，每場戰鬥首次進入暗影潛行：閃避 +20%、傷害 +50%，但受到傷害 +15%，持續 3 回合。",
+    "影月獵行·神話徽記": "造成傷害時有 20% 機率標記目標；攻擊被標記目標時穿透 40% 防禦並提高暴擊率 15%。",
+    "星界賢者·神話盔": "施放技能後有 30% 機率使該技能冷卻立即減少 1 回合，並使下一擊傷害提高 25%。",
+    "星界賢者·神話胸甲": "受到攻擊時將所受傷害的 10% 轉為護盾；生命高於 70% 時，奧術護盾使受到傷害降低 25%。",
+    "星界賢者·神話護腿": "施放攻擊後有 50% 機率留下星光殘留：攻擊提高 15%，最多 3 層；目標每回合受到相當於智力 40% 的奧術傷害，持續 3 回合。",
+    "星界賢者·神話徽記": "生命低於 40% 時觸發深海庇護，獲得最大生命值 25% 的護盾。",
+    "鐵壁巨神·神話盔": "受到傷害時，將該次傷害的 20% 轉化為護盾，持續 3 回合；護盾不可疊加。",
+    "鐵壁巨神·神話胸甲": "每受擊 4 次，獲得總防禦力 150% 的護盾，持續 2 回合；冷卻 3 回合，護盾不可疊加。",
+    "鐵壁巨神·神話護腿": "免疫所有負面與控制效果；每回合恢復最大生命值 5%，防禦力提高 20%。",
+    "鐵壁巨神·神話徽記": "將總防禦力的 20% 轉化為額外力量與智力；攻擊生命百分比高於自己的敵人時，傷害提高 15%。",
+    "風暴劍魂·神話盔": "受到致命傷害時免疫該次傷害並恢復 30% 生命值；接下來 3 次攻擊必定暴擊，每場戰鬥限一次。",
+    "風暴劍魂·神話胸甲": "每次攻擊或施放技能獲得 1 層疾風（最多 5 層），每層閃避率 +3%；滿層時承受的單體傷害降低 25%。",
+    "風暴劍魂·神話護腿": "成功閃避後，下一次攻擊追加力量 65% 的物理傷害，並有 50% 機率使目標麻痺 3 回合；麻痺另有 60% 機率令目標暈眩 1 回合。",
+    "風暴劍魂·神話徽記": "每次暴擊有 35% 機率使所有冷卻中的技能減少 1 回合，並獲得 1 層攻擊 +8% 增益（最多 5 層，持續 3 回合）。",
+    "蒼龍天命·神話盔": "生命高於 60% 時攻擊力與防禦力 +15%；生命低於 40% 時獲得最大生命值 20% 的天命護盾，持續 3 回合，每回合最多觸發一次。",
+    "蒼龍天命·神話胸甲": "受到攻擊時有 25% 機率使攻擊者造成傷害降低 25%、防禦力降低 25%，持續 2 回合。",
+    "蒼龍天命·神話護腿": "成功閃避後，下一次攻擊暴擊率 +15%，並額外造成自身力量與智力總和 45% 的傷害。",
+    "蒼龍天命·神話徽記": "傷害計算改為（力量 + 智力）× 3/2；施放技能或觸發暴擊時有 35% 機率恢復最大生命值 5%。",
+    "神話·曙光劍": "攻擊有 25% 機率額外造成攻擊力 35% 的傷害。",
+    "神話·鐵衛劍": "普通攻擊或施放物理技能後有 55% 機率獲得 1 層鐵壁防禦；每層使受到的物理傷害降低 15%，最多 3 層，持續 3 回合。",
+    "神話·月影劍": "暴擊時有 25% 機率使下一次敵方攻擊前閃避率提高 10%，並使下一次成功命中的攻擊傷害提高 20%。",
+    "神話·王道劍": "攻擊生命低於 50% 的目標時，暴擊傷害額外提高 35%。",
+    "神話·星界劍": "每次成功暴擊獲得 1 層星界能量；累積 3 層時消耗全部能量，對所有敵人造成攻擊力 100% 的傷害。",
+    "神話·獵影短刀": "每次成功暴擊後有 50% 機率獲得 1 層獵影本能；每層使戰鬥期間暴擊率與暴擊傷害各提高 25%，最多 2 層。",
+    "神話·迅牙短刀": "暴擊後攻擊提高 30%、閃避率提高 8%，持續 3 回合。",
+    "神話·毒棘短刀": "暴擊時使目標中毒 3 回合；每回合受到該次攻擊傷害 5% 的毒傷，且目標受到的治療降低 20%。",
+    "神話·幻步短刀": "成功閃避後，下一次攻擊暴擊率提高 50%，並無視目標 20% 防禦。",
+    "神話·虛空短刀": "暴擊時有 25% 機率使目標造成的傷害降低 25%，持續 2 回合。",
+    "神話·林風弓": "每回合造成的傷害提高 10%，最高提高 50%。",
+    "神話·沙羽弓": "攻擊有 30% 機率使目標命中率降低 30%，持續 3 回合。",
+    "神話·月弦弓": "每 2 回合為下一次弓類攻擊充能，使其無視目標 40% 防禦，並使敵人下一次攻擊命中率降低 15%。",
+    "神話·天穹弓": "暴擊時有 65% 機率召喚天穹之箭，額外造成自身力量 50% 的物理傷害。",
+    "神話·日輪弓": "普通攻擊或技能有 50% 機率使目標燃燒 2 回合，每回合受到攻擊力 5% 的火焰傷害；自身暴擊率提高 10%，持續 2 回合。",
+    "神話·木靈法杖": "施放技能時有 35% 機率恢復自身智力 20% 的生命。",
+    "神話·藍晶法杖": "造成傷害時有 30% 機率使目標凍結 2 回合；對已凍結目標造成的魔法傷害提高 20%。",
+    "神話·星語法杖": "每施放 2 次技能，下一次技能不進入冷卻且傷害提高 50%。",
+    "神話·炎脈法杖": "成功施放造成傷害的技能時累積 1 層灼燒印記；達 5 層時消耗全部印記，對所有敵人造成自身魔法攻擊 135% 的範圍爆發傷害。",
+    "神話·創世法杖": "施放雷電技能時有 40% 機率引發彈跳雷擊，對目標與最多 3 名其他敵人各造成 50 點魔法傷害；每名受擊者另有 30% 機率麻痺 2 回合。",
+    "曙光聖衛·神話劍": "普通攻擊有 30% 機率召喚巨型光劍，對所有敵人造成攻擊力 60% 的範圍傷害並暈眩 1 回合。",
+    "曙光聖衛·神話短刀": "攻擊時有 35% 機率留下光束殘影；殘影於 1 回合後爆炸，造成攻擊力 50% 的真實傷害。",
+    "曙光聖衛·神話弓": "攻擊必定命中所有敵人；攻擊力按敵人數量分攤，每命中一名敵人後續傷害提高 15%，最多提高 60%。",
+    "曙光聖衛·神話法杖": "施放技能時使敵人每回合受到最大生命值 3% 的光系傷害，並使其造成的傷害降低 35%，持續 3 回合。",
+    "影月獵行·神話劍": "成功閃避後有 50% 機率以力量 70% 反擊；每次反擊成功，下次反擊傷害 +10%；使目標流血 3 回合，受到治療降低 55%。",
+    "影月獵行·神話短刀": "暴擊時有 35% 機率追加一次原傷害 40% 的物理傷害，並無視目標 15% 防禦。",
+    "影月獵行·神話弓": "遠程暴擊時使所有敵人命中率降低 30%，並使自身接下來 3 次攻擊無視閃避率、暴擊率提高 10%。",
+    "影月獵行·神話法杖": "技能命中時有 30% 機率使目標結霜 2 回合，攻擊降低 25%、防禦提高 10%；自身後續傷害提高 15%，持續 2 回合。",
+    "星界賢者·神話劍": "力量的 30% 額外轉為魔法攻擊；普通攻擊與技能有 35% 機率造成物理攻擊 60% 的奧術傷害。",
+    "星界賢者·神話短刀": "暴擊時施加星毒 3 回合，每回合造成目標最大生命值 5% 的真實奧術傷害，並降低防禦 20%。",
+    "星界賢者·神話弓": "普通攻擊額外造成智力 65% 的魔法傷害，無視目標 20% 魔法防禦。",
+    "星界賢者·神話法杖": "每連續施放 2 次技能後，第 3 次技能連續施放兩次且不進入冷卻，並且該技能傷害 +30%。",
+    "鐵壁巨神·神話劍": "攻擊時有 50% 機率附加總防禦力 70% 的真實物理傷害；暴擊時有 25% 機率暈眩目標 1 回合。",
+    "鐵壁巨神·神話短刀": "受擊或成功閃避時有 35% 機率反擊，造成總防禦力 100% 的傷害，並使目標防禦降低 20%，持續 2 回合。",
+    "鐵壁巨神·神話弓": "箭矢有 30% 機率造成額外總防禦力 80% 的傷害，並使目標造成的傷害降低 12%，持續 2 回合。",
+    "鐵壁巨神·神話法杖": "施放技能時獲得可吸收總防禦力 25% 傷害的熔岩盾陣，持續 2 回合；同時每回合對敵人造成總防禦與智力之和 30% 的火焰傷害。",
+    "風暴劍魂·神話劍": "普通攻擊與傷害技能命中時有 30% 機率召喚風雷劍氣，對目標及所有附近敵人造成力量 75% 的物理傷害。",
+    "風暴劍魂·神話短刀": "暴擊時有 40% 機率追加一擊，造成攻擊傷害 60% 的真實傷害，並使目標受到的暴擊傷害提高 20%，持續 2 回合。",
+    "風暴劍魂·神話弓": "遠程攻擊命中時有 25% 機率引發太陽雷暴，對所有敵人額外造成攻擊傷害 65% 的真實傷害。",
+    "風暴劍魂·神話法杖": "施放技能時有 35% 機率造成技能傷害 60% 的雷霆彈跳，可額外跳躍 2 次且不衰減；若戰場僅有一名敵人，另造成智力 60% 的天雷傷害。",
+    "蒼龍天命·神話弓": "暴擊時有 35% 機率對所有敵人造成力量與智力總和 60% 的蒼龍火焰傷害，並使其受到的暴擊傷害提高 30%，持續 2 回合。",
+  };
+  return mythicWeaponEffects[id]
+    ? { ...ability, description: mythicWeaponDescriptions[equipmentName] ?? mythicWeaponDescriptions[equipmentName.replace(/武器$/, "")] ?? ability.description, effects: { ...ability.effects, ...mythicWeaponEffects[id] } }
+    : ability;
 }
 
 export function getActiveEquipmentSpecialEffects(

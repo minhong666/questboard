@@ -48,6 +48,7 @@ export type SkillStatusEffect = {
   magicResistanceReductionPercent?: number;
   incomingDamageTakenBonusPercent?: number;
   critDamageTakenBonusPercent?: number;
+  skipTickOnce?: boolean;
 };
 
 export type SpecialCombatSkill = {

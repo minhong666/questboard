@@ -131,14 +131,10 @@ export function calculateMoonStalkerDaggerBonusPhysicalDamage(
     (originalDamage * bonusDamagePercent) / 100
   );
   if (baseBonusDamage <= 0) return 0;
-  const defenseReduction = getDefenseReduction(targetDefense);
   const piercedDefenseReduction = getDefenseReduction(
     targetDefense * (1 - defensePiercePercent / 100)
   );
-  const damageAfterPierce = Math.max(
-    0,
-    baseBonusDamage - (defenseReduction - piercedDefenseReduction)
-  );
+  const damageAfterPierce = Math.max(0, baseBonusDamage - piercedDefenseReduction);
   return damageAfterPierce > 0
     ? applyMonsterResistanceToDamage(
         damageAfterPierce,
@@ -192,32 +188,29 @@ export function getDawnWardenSanctuaryDamage(
 export function isArcaneEchoEligibleSkill(
   weaponAbilityId: string | undefined,
   hasSelectedSkill: boolean,
-  skillEffectType: SpecialSkillEffectType | undefined,
-  healPercentMaxHealth = 0
+  skillEffectType: SpecialSkillEffectType | undefined
 ) {
   if (!hasSelectedSkill || skillEffectType === "passive") {
     return false;
   }
-  if (weaponAbilityId === "astral-sage-staff") {
-    return skillEffectType === "damage" || healPercentMaxHealth > 0;
-  }
-  return weaponAbilityId === "starlight-staff" && skillEffectType === "damage";
+  return (
+    weaponAbilityId === "astral-sage-staff" ||
+    weaponAbilityId === "starlight-staff"
+  );
 }
 
 export function canTriggerArcaneEcho(
   weaponAbilityId: string | undefined,
   hasSelectedSkill: boolean,
   skillEffectType: SpecialSkillEffectType | undefined,
-  echoReady: boolean,
-  healPercentMaxHealth = 0
+  echoReady: boolean
 ) {
   return (
     echoReady &&
     isArcaneEchoEligibleSkill(
       weaponAbilityId,
       hasSelectedSkill,
-      skillEffectType,
-      healPercentMaxHealth
+      skillEffectType
     )
   );
 }

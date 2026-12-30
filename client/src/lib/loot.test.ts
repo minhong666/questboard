@@ -130,7 +130,7 @@ describe("QuestBoard loot", () => {
     for (const rarity of LOOT_RARITIES) {
       expect(
         module.RPG_EQUIPMENT_TEMPLATES.filter(item => item.rarity === rarity)
-      ).toHaveLength(90);
+      ).toHaveLength(rarity === "神話" ? 91 : 90);
       for (const weaponType of weaponTypes) {
         const weapons = module.RPG_EQUIPMENT_TEMPLATES.filter(
           item =>
@@ -144,7 +144,11 @@ describe("QuestBoard loot", () => {
           (weaponType === "弓" && ["精良", "傳說"].includes(rarity))
             ? 1
             : 0;
-        expect(weapons).toHaveLength(10 + legacyWeaponCount * 2);
+        const additionalAzureDragonMythicBow =
+          weaponType === "弓" && rarity === "神話" ? 1 : 0;
+        expect(weapons).toHaveLength(
+          10 + legacyWeaponCount * 2 + additionalAzureDragonMythicBow
+        );
         expect(
           weapons.every(
             item => item.equipmentLevel === LOOT_RARITIES.indexOf(rarity) + 1
@@ -181,13 +185,13 @@ describe("QuestBoard loot", () => {
     expect(rare).toHaveLength(90);
     expect(epic).toHaveLength(90);
     expect(legendary).toHaveLength(90);
-    expect(mythic).toHaveLength(90);
+    expect(mythic).toHaveLength(91);
     expect(new Set(ordinary.map(item => item.bonus)).size).toBe(90);
     expect(new Set(excellent.map(item => item.bonus)).size).toBe(90);
     expect(new Set(rare.map(item => item.bonus)).size).toBe(90);
     expect(new Set(epic.map(item => item.bonus)).size).toBe(90);
     expect(new Set(legendary.map(item => item.bonus)).size).toBe(90);
-    expect(new Set(mythic.map(item => item.bonus)).size).toBe(90);
+    expect(new Set(mythic.map(item => item.bonus)).size).toBe(91);
     const pointCost = (bonus: string) =>
       bonus.split(" · ").reduce((total, part) => {
         const [, stat, raw] = part.match(/^(生命|力量|防禦|智力|暴擊率|暴擊傷害|閃避率|施法速度) \+(\d+(?:\.\d+)?)%?$/) ?? [];
@@ -204,7 +208,12 @@ describe("QuestBoard loot", () => {
     expect(rare.every(item => pointCost(item.bonus) === 30)).toBe(true);
     expect(epic.every(item => pointCost(item.bonus) === 40)).toBe(true);
     expect(legendary.every(item => pointCost(item.bonus) === 55)).toBe(true);
-    expect(mythic.every(item => pointCost(item.bonus) === 65)).toBe(true);
+    expect(
+      mythic.filter(item => item.name !== "蒼龍天命·神話弓武器").every(item => pointCost(item.bonus) === 65)
+    ).toBe(true);
+    expect(
+      pointCost(mythic.find(item => item.name === "蒼龍天命·神話弓武器")!.bonus)
+    ).toBe(65);
     expect(
       [...ordinary, ...excellent, ...rare, ...epic, ...legendary, ...mythic].filter(item => item.slot === "武器" && item.weaponType === "法杖")
         .every(item => item.bonus.includes("施法速度") && !item.bonus.includes("暴擊率") && !item.bonus.includes("暴擊傷害"))
@@ -220,7 +229,7 @@ describe("QuestBoard loot", () => {
     const originals = module.RPG_EQUIPMENT_TEMPLATES.slice(0, 270);
     const setCopies = module.RPG_EQUIPMENT_TEMPLATES.slice(270);
     expect(originals.every(item => item.setId === undefined)).toBe(true);
-    expect(setCopies).toHaveLength(270);
+    expect(setCopies).toHaveLength(271);
     expect(
       setCopies.every(item => Boolean(item.setId) && item.name.includes("·"))
     ).toBe(true);
@@ -244,6 +253,23 @@ describe("QuestBoard loot", () => {
         ["創世者·不朽聖軀", "虛空之主·無形影甲"].includes(item.name)
     );
     expect(duplicatedMythicChests).toHaveLength(2);
+  });
+
+  it("includes the Azure Dragon mythic bow with its configured stats and ability", async () => {
+    const module = await import("./equipment-database");
+    const bow = module.RPG_EQUIPMENT_TEMPLATES.find(
+      item => item.name === "蒼龍天命·神話弓武器"
+    );
+    expect(bow).toMatchObject({
+      setId: "azure-dragon",
+      slot: "武器",
+      weaponType: "弓",
+      rarity: "神話",
+      bonus: "力量 +43 · 暴擊率 +1% · 暴擊傷害 +20%",
+      minLevel: 51,
+      equipmentLevel: 6,
+    });
+    expect(bow?.specialAbilityId).toBe("azure-dragon-bow");
   });
 
   it("uses a 70% ordinary drop chance with 40% equipment and 30% treasure", () => {

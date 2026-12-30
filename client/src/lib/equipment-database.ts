@@ -364,7 +364,8 @@ function getSetFamilyIndex(
 }
 
 const sixSetEquipmentTemplates: EquipmentDatabaseTemplate[] =
-  originalRpgEquipmentTemplates.map(template => {
+  [
+    ...originalRpgEquipmentTemplates.map(template => {
     const familyIndex = getSetFamilyIndex(template, originalRpgEquipmentTemplates);
     const theme = sixSetThemes[familyIndex];
     const pieceName = template.weaponType
@@ -380,7 +381,21 @@ const sixSetEquipmentTemplates: EquipmentDatabaseTemplate[] =
         ) ?? (template.rarity === "神話" ? undefined : template.specialAbilityId),
       description: `「${theme.name}·${template.rarity}${pieceName}」承載${theme.story}的傳承；${setSlotStories[template.slot]}。`,
     };
-  });
+    }),
+    {
+      name: "蒼龍天命·神話弓武器",
+      setId: "azure-dragon",
+      specialAbilityId: getEquipmentSpecialAbilityIdByName("蒼龍天命·神話弓武器"),
+      slot: "武器",
+      weaponType: "弓",
+      rarity: "神話",
+      description: "「蒼龍天命·神話弓武器」承載蒼龍血脈，在雲海之上宣告新的時代；弓弦一響，蒼龍焚星之力隨箭矢奔湧。",
+      bonus: "力量 +43 · 暴擊率 +1% · 暴擊傷害 +20%",
+      icon: "target",
+      minLevel: 51,
+      equipmentLevel: 6,
+    },
+  ];
 
 const ORDINARY_EQUIPMENT_BONUS_OVERRIDES: Record<string, string> = {
   ["皮質兜帽"]: "生命 +60 · 防禦 +2 · 閃避率 +1%",
